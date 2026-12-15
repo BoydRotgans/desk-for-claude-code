@@ -109,7 +109,10 @@ async function ask(folder, route, body) {
 // ---- Going to a thread -----------------------------------------------------
 
 // Folders can be reached through a shortcut, so compare where they really are.
-const real = folder => { try { return fs.realpathSync(folder); } catch { return folder; } };
+// On Windows the system's own answer also settles c:\ against C:\ and other differences in case.
+const realpath = process.platform === 'win32' ? fs.realpathSync.native : fs.realpathSync;
+const real = folder => { try { return realpath(folder); } catch { return folder; } };
+const same = process.platform === 'win32' ? place => place.toLowerCase() : place => place; // folder names ignore case on Windows
 const isOpenHere = folder => (vscode.workspace.workspaceFolders || []).some(f => f.uri.scheme === 'file' && real(f.uri.fsPath) === real(folder));
 
 // Opens the thread as a tab in the main editor, or jumps to its tab if it is already open.
@@ -184,11 +187,12 @@ async function findRecent(folder) {
   try { opened = (await vscode.commands.executeCommand('_workbench.getRecentlyOpened')).workspaces; } catch { /* only the Claude projects, then */ }
   const paths = opened.map(w => w.folderUri || w.workspace?.configPath).filter(uri => uri?.scheme === 'file').map(uri => uri.fsPath);
   const claude = threads.filter(t => t.project !== 'Claude app' && !/^\/(private\/)?(tmp|var)\//.test(t.cwd)).map(t => t.cwd);
-  const all = [...new Set([...paths, ...claude].map(p => p.replace(/(.)\/$/, '$1')))].filter(p => !isScratchpad(p) && fs.existsSync(p));
+  const seen = new Set(), all = [...paths, ...claude].map(p => p.replace(/([^:])[\\/]$/, '$1'))
+    .filter(p => !seen.has(same(p)) && seen.add(same(p)) && !isScratchpad(p) && fs.existsSync(p));
   // Projects without Claude threads have no colour of their own yet: give them the ones that are used least.
   const used = Array(8).fill(0), colours = new Map();
   for (const place of all) {
-    const own = threads.find(t => t.cwd === place);
+    const own = threads.find(t => same(t.cwd) === same(place));
     if (own) { colours.set(place, own.colour); if (own.colour in used) used[own.colour]++; }
   }
   for (const place of all) {

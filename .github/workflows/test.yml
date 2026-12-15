@@ -1,0 +1,38 @@
+name: Test
+
+# Runs the extension in a real VS Code on Windows, Linux and macOS. See test/run.js.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  vscode:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm install --prefix test --no-save --no-package-lock @vscode/test-electron@2
+      - name: Run (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick >/dev/null
+          xvfb-run -a -s "-screen 0 1400x900x24" node test/run.js
+      - name: Run
+        if: runner.os != 'Linux'
+        run: node test/run.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-${{ matrix.os }}
+          path: test/out

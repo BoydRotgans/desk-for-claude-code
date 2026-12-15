@@ -16,10 +16,10 @@ STAGE = os.path.join(DIST, "stage")
 TARGETS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"]  # Windows still to come
 SKIP = {"build.py", "art", "images", "dist", ".DS_Store", "__pycache__"}
 
-with open(os.path.join(HERE, "package.json")) as f:
+with open(os.path.join(HERE, "package.json"), encoding="utf-8") as f:
     about = json.load(f)
 version = about["version"]
-with open(os.path.join(ROOT, "desk.py")) as f:
+with open(os.path.join(ROOT, "desk.py"), encoding="utf-8") as f:
     if f'VERSION = "{version}"' not in f.read():
         raise SystemExit("Give desk.py and package.json the same version first.")
 
@@ -32,7 +32,7 @@ for name in ("desk.py", "desk.html", "LICENSE", "README.md"):
 packs = []
 for target in TARGETS:
     pack = os.path.join(DIST, f"{about['name']}-{target}-{version}.vsix")
-    subprocess.run(["npx", "-y", "@vscode/vsce@4", "package", "--target", target, "--out", pack,
+    subprocess.run([shutil.which("npx") or "npx", "-y", "@vscode/vsce@4", "package", "--target", target, "--out", pack,
                     "--no-dependencies"], cwd=STAGE, check=True)
     packs.append(pack)
 shutil.rmtree(STAGE)

@@ -150,7 +150,7 @@ def read_thread(path, stat):
     if is_scratchpad(cwd):
         return None
     project = os.path.basename(cwd.rstrip("/\\")) or cwd
-    if "/Claude/scratch-workspaces/" in cwd:
+    if "/Claude/scratch-workspaces/" in cwd.replace("\\", "/"):
         project = "Claude app"
     return {
         "id": os.path.basename(path)[:-6],
@@ -166,14 +166,38 @@ def read_thread(path, stat):
     }
 
 
+def alive(pid):
+    """Whether a process is running. On Windows os.kill(pid, 0) would stop it, so ask the system there."""
+    pid = int(pid)
+    if sys.platform == "win32":
+        import ctypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # only to ask about it
+        if not handle:
+            return ctypes.get_last_error() == 5  # access denied: it is there, but belongs to someone else
+        code = ctypes.c_ulong()
+        asked = kernel32.GetExitCodeProcess(ctypes.c_void_p(handle), ctypes.byref(code))
+        kernel32.CloseHandle(ctypes.c_void_p(handle))
+        return bool(asked) and code.value == 259  # still running
+    try:
+        os.kill(pid, 0)  # signal 0 only checks that the process exists
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
 def live_status():
     """Threads that are open right now: id -> (busy, waiting or idle; when that session started)."""
     live = {}
     for path in glob.glob(os.path.join(ARGS.claude_dir, "sessions", "*.json")):
         try:
-            with open(path) as f:
+            with open(path, encoding="utf-8") as f:
                 session = json.load(f)
-            os.kill(int(session["pid"]), 0)  # signal 0 only checks that the process exists
+            if not alive(session["pid"]):
+                continue
             live[session["sessionId"]] = (session.get("status") or "idle", session.get("startedAt", 0) / 1000)
         except (OSError, ValueError, KeyError, TypeError):
             continue
@@ -188,16 +212,12 @@ def open_windows():
     found = []
     for path in glob.glob(os.path.join(glob.escape(os.path.dirname(os.path.abspath(ARGS.state))), "windows", "*.json")):
         try:
-            with open(path) as f:
+            with open(path, encoding="utf-8") as f:
                 window = json.load(f)
-            try:
-                os.kill(int(window["pid"]), 0)
+            if alive(window["pid"]):
                 GONE.pop(path, None)
-            except PermissionError:
-                pass
-            except OSError:  # a window that reloads is back in a moment
-                if time.time() - GONE.setdefault(path, time.time()) > 2:
-                    continue
+            elif time.time() - GONE.setdefault(path, time.time()) > 2:  # a window that reloads is back in a moment
+                continue
             found.append({"folders": [f for f in window["folders"] if not is_scratchpad(f)], "since": float(window.get("since", 0)) / 1000,
                           "focused": float(window.get("focused", 0)) / 1000, "thread": window.get("thread"), "looking": bool(window.get("looking", True)), "drafts": list(window.get("drafts") or []), "open": list(window.get("open") or []),
                           "was": dict(window.get("was") or {}), "pid": int(window["pid"])})
@@ -376,7 +396,7 @@ def subagents(thread, limit=6):
     items = []
     for meta_path in glob.glob(os.path.join(glob.escape(path[:-6]), "subagents", "**", "agent-*.meta.json"), recursive=True):
         try:
-            with open(meta_path) as f:
+            with open(meta_path, encoding="utf-8") as f:
                 meta = json.load(f)
             agent = read_agent(meta_path[:-10] + ".jsonl")
             started = os.stat(meta_path)
@@ -572,7 +592,7 @@ def settings_path(project):
 
 def load_state():
     try:
-        with open(ARGS.state) as f:
+        with open(ARGS.state, encoding="utf-8") as f:
             return json.load(f)
     except FileNotFoundError:
         return None
@@ -581,7 +601,7 @@ def load_state():
 def save_state(state):
     os.makedirs(os.path.dirname(os.path.abspath(ARGS.state)), exist_ok=True)
     temp = ARGS.state + ".tmp"
-    with open(temp, "w") as f:
+    with open(temp, "w", encoding="utf-8") as f:
         json.dump(state, f, indent=1)
     os.replace(temp, ARGS.state)
 
@@ -684,9 +704,10 @@ def open_folders():
     folders = set()
     for path in glob.glob(os.path.join(ARGS.claude_dir, "ide", "*.lock")):
         try:
-            with open(path) as f:
+            with open(path, encoding="utf-8") as f:
                 window = json.load(f)
-            os.kill(int(window["pid"]), 0)  # signal 0 only checks that the process exists
+            if not alive(window["pid"]):
+                continue
             if window.get("ideName") == "Visual Studio Code":
                 folders.update(window.get("workspaceFolders") or [])
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -708,7 +729,7 @@ def tell(pid, message):
     folder = os.path.join(os.path.dirname(os.path.abspath(ARGS.state)), "tell")
     os.makedirs(folder, exist_ok=True)
     name = os.path.join(folder, f"{pid}-{time.time_ns() // 1_000_000}-{os.urandom(3).hex()}")
-    with open(name + ".tmp", "w") as f:
+    with open(name + ".tmp", "w", encoding="utf-8") as f:
         json.dump(message, f)
     os.replace(name + ".tmp", name + ".json")
 

@@ -6,3 +6,6 @@ desk-vscode/dist/
 desk-state.json
 __pycache__/
 .DS_Store
+test/node_modules/
+test/out/
+.vscode-test/

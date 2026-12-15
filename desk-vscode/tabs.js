@@ -9,6 +9,22 @@ const path = require('path');
 
 const PS = fs.existsSync('/bin/ps') ? '/bin/ps' : 'ps'; // the process list, on macOS and Linux
 
+// Every process as [pid, parent pid].
+const processes = () => new Promise(done => {
+  const pairs = (problem, out) => done((out || '').split('\n').map(line => line.trim().split(/\s+/).map(Number)).filter(([pid, parent]) => pid && parent >= 0));
+  if (process.platform === 'win32') {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }'], { windowsHide: true, timeout: 15000 }, pairs);
+  } else execFile(PS, ['-A', '-o', 'pid=,ppid='], pairs);
+});
+
+// The processes this window started. On Windows a thread may run under a small launcher, so its children count too.
+async function startedHere() {
+  const all = await processes(), mine = new Set(all.filter(([, parent]) => parent === process.pid).map(([pid]) => pid));
+  if (process.platform === 'win32') for (const [pid, parent] of all) if (mine.has(parent)) mine.add(pid);
+  return mine;
+}
+
 const isClaude = tab => /claudeVSCodePanel$/.test(tab.input?.viewType || '');
 const tidy = text => String(text).split(/\s+/).join(' ').trim();
 function fits(label, title) {
@@ -35,8 +51,7 @@ function watchTabs({ vscode, home, sessions, folders, real, ask, enabled, onFron
 
   // The threads running in this window: process number -> thread id.
   async function running() {
-    const children = await new Promise(done => execFile(PS, ['-A', '-o', 'pid=,ppid='], (problem, out) => done(new Set(
-      (out || '').split('\n').map(line => line.trim().split(/\s+/)).filter(([, parent]) => Number(parent) === process.pid).map(([pid]) => Number(pid))))));
+    const children = await startedHere();
     const found = new Map();
     try {
       for (const name of fs.readdirSync(sessions)) {
@@ -271,4 +286,4 @@ function watchTabs({ vscode, home, sessions, folders, real, ask, enabled, onFron
   return { show, close, open, closeThreads, openThreads, dispose: () => { clearInterval(again); clearInterval(waiting); groups.dispose(); tabs.dispose(); } };
 }
 
-module.exports = { watchTabs };
+module.exports = { watchTabs, startedHere };
