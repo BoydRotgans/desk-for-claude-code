@@ -50,11 +50,16 @@ async function main() {
 
   fs.writeFileSync(path.join(OUT, 'context.json'), JSON.stringify({ oldPid: server.pid, work, home, thread: THREAD }));
   Object.assign(process.env, { HOME: home, USERPROFILE: home, DESK_TEST_OUT: OUT });
-  await runTests({
+  const done = path.join(OUT, 'result.json');
+  const finished = (async () => { // a system dialog (macOS in CI) can keep VS Code from quitting after the checks: don't wait for it forever
+    while (!fs.existsSync(done)) await wait(1000);
+    await wait(30000);
+  })();
+  await Promise.race([finished, runTests({
     extensionDevelopmentPath: ext,
     extensionTestsPath: path.join(__dirname, 'suite.js'),
-    launchArgs: [work, '--disable-extensions', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', '--disable-gpu'],
-  });
+    launchArgs: [work, '--disable-extensions', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', '--disable-gpu', '--use-inmemory-secretstorage'],
+  })]);
 
   const result = JSON.parse(fs.readFileSync(path.join(OUT, 'result.json'), 'utf8'));
   try { process.kill(result.serverAfter?.pid); } catch { /* already gone */ }
@@ -63,6 +68,7 @@ async function main() {
   if (result.error) failed.push(result.error);
   if (failed.length) { console.error('Failed:', failed.join('; ')); process.exit(1); }
   console.log(`All ${Object.keys(result.checks).length} checks passed on ${result.platform}-${result.arch}.`);
+  process.exit(0); // VS Code may still be open
 }
 
 main().catch(problem => { console.error(problem); process.exit(1); });
