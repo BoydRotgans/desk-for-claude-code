@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Packs the plugin, with the current desk.py and desk.html, for the VS Code Marketplace and Open VSX.
 
-    python3 desk-vscode/build.py              packs dist/*.vsix, one per Mac (Apple silicon and Intel)
+    python3 desk-vscode/build.py              packs dist/*.vsix, one per system (macOS, Linux, Windows; ARM and Intel/AMD)
     code --install-extension desk-vscode/dist/desk-for-claude-code-darwin-arm64-<version>.vsix
 
 Publishing happens on GitHub: publish a release tagged v<version>, and .github/workflows/publish.yml
@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DIST = os.path.join(HERE, "dist")
 STAGE = os.path.join(DIST, "stage")
-TARGETS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"]  # Windows still to come
+TARGETS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64", "win32-arm64"]
 SKIP = {"build.py", "art", "images", "dist", ".DS_Store", "__pycache__"}
 
 with open(os.path.join(HERE, "package.json"), encoding="utf-8") as f:

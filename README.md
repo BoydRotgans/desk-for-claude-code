@@ -20,8 +20,8 @@ All your Claude Code threads on one desk: each thread is a soft blob, grouped an
 
 ## Requirements
 
-- **macOS or Linux.** Windows isn't supported yet.
-- **Python 3**, as `python3` on your path. macOS offers to install it the first time you run `python3` in Terminal; most Linux systems have it already.
+- **macOS, Linux or Windows.**
+- **Python 3.** macOS offers to install it the first time you run `python3` in Terminal, and most Linux systems have it already. On Windows, install it from [python.org](https://www.python.org/downloads/) or the Microsoft Store.
 - **The Claude Code extension** for VS Code.
 
 ## Privacy

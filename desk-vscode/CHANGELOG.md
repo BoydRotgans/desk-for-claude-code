@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.0
+
+- Runs on Windows too.
+- Tested in VS Code on Windows, Linux and macOS for every change.
+
 ## 0.16.0
 
 - Runs on Linux too.

@@ -227,6 +227,7 @@ async function post(path, body) {
 let asked = 0;
 function take(data) {
   data = withNewChats(data);
+  settlePlaces(data.threads);
   threads = new Map(data.threads.map(t => [t.id, { name: t.project, ...t }]));
   addOwnColours();
   homes = data.projects;
@@ -620,7 +621,7 @@ const picked = ([x, y]) => { const k = Math.min(1, 0.62 / (Math.hypot(x, y) || 1
 const rounded = off => off.map(v => Math.round(v * 1e4) / 1e4);
 function threadsOf(list) {
   const sorted = [...list].sort((a, b) => (a.was || a.id) < (b.was || b.id) ? -1 : 1), own = new Map();
-  for (const t of sorted) { const mine = kept.get(t.id), off = t.spot && (t.spot[2] || !mine?.[2]) ? t.spot : mine; if (off) /* a picked place wins */ own.set(t.id, off); }
+  for (const t of sorted) { const off = t.spot || kept.get(t.id); if (off) /* the shared place, once there is one */ own.set(t.id, off); }
   if (!own.size) sorted.forEach((t, i) => own.set(t.id, sorted.length > 1 ? [Math.cos(i / sorted.length * TAU) * 0.5, Math.sin(i / sorted.length * TAU) * 0.5] : [0, 0]));
   for (const t of sorted) { // one without a place goes where there is most room
     if (own.has(t.id)) continue;
@@ -655,6 +656,19 @@ function shiftAlong(list) {
   const at = new Map(out.map(t => { const far = Math.min(0.62, Math.max(0.48, t.far)); return [t.id, [Math.cos(t.angle) * far, Math.sin(t.angle) * far, ...t.off.slice(2)]]; }));
   return list.map(({ id }) => ({ id, off: at.get(id) }));
 }
+// What this window noted is only for until the shared place is there: then every window uses that one, and nothing else.
+// A place you picked here that has not arrived yet is sent again, so it cannot get lost.
+let resent = 0;
+function settlePlaces(list) {
+  const again = [];
+  for (const t of list) {
+    const mine = kept.get(t.id);
+    if (!mine) continue;
+    if (t.spot && (t.spot[2] || !mine[2])) kept.delete(t.id);
+    else if (mine[2] && !/^new:0:/.test(t.id)) again.push([t.id, mine]);
+  }
+  if (again.length && Date.now() - resent > 3000) { resent = Date.now(); post('/api/homes', { spots: Object.fromEntries(again) }).catch(() => {}); }
+}
 function keepPlaces(places) { // [[id, off]]
   if (!places.length) return;
   for (const [id, off] of places) kept.set(id, off);
@@ -672,6 +686,14 @@ function takePlaces() {
   }
 }
 const goal = p => p.parent ? { x: p.parent.x + p.off[0] * p.parent.r, y: p.parent.y + p.off[1] * p.parent.r } : ({ x: Math.min(W - p.r, Math.max(p.r, p.spot[0] * W)), y: Math.min(floor() - p.r, Math.max(p.r, p.spot[1] * floor())) });
+// The desk heals itself: a blob that stays away from its shared place, without you holding it, glides back there.
+// So whatever happened in this window, it looks like every other window again within a moment.
+function comeBack(n, dt) {
+  if (n.leaving || n.glide || n.loose || isHeld(n) || (n.parent ? !seats[n.id] : !n.spot) || n.r < 3) { n.away = 0; return; }
+  const to = goal(n), host = n.parent || n, far = Math.hypot(to.x - n.x, to.y - n.y) > host.r * 0.3;
+  n.away = far ? (n.away || 0) + dt : 0;
+  if (n.away > 1.2) { n.glide = true; n.away = 0; }
+}
 function steer(p) {
   if (!p.glide) return;
   const to = goal(p);
@@ -1241,6 +1263,7 @@ function frame(now) {
   placeCorner();
   for (const n of everyNode()) if (n.level === 1) n.share += ((n.children.some(c => !c.leaving) ? 0.56 : 0) - n.share) * (1 - Math.exp(-5 * dt));
   for (const p of projects) { steer(p); p.children.forEach(steer); }
+  if (shared()) projects.forEach(p => { comeBack(p, dt); p.children.forEach(t => comeBack(t, dt)); });
   for (const n of everyNode()) n.border += ((n.level === 1 && n.id === current ? 1 : 0) - n.border) * (1 - Math.exp(-14 * dt));
   for (const n of everyNode()) n.glow += ((usesTokens(n) ? 1 : 0) - n.glow) * (1 - Math.exp(-6 * dt));
   for (const n of [...everyNode(), cornerBlob]) n.r += ((n.leaving ? 0 : n.target) - n.r) * (1 - Math.exp(-(n.leaving ? (n.data?.draft ? 22 : 9) : 5) * dt));

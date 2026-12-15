@@ -20,7 +20,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlencode
 
-VERSION = "0.16.0"  # the same as in desk-vscode/package.json: a newer plugin replaces an older server
+VERSION = "0.17.0"  # the same as in desk-vscode/package.json: a newer plugin replaces an older server
 HERE = os.path.dirname(os.path.abspath(__file__))
 args = argparse.ArgumentParser(description="Local springboard for Claude Code threads")
 args.add_argument("--port", type=int, default=8124)

@@ -61,7 +61,9 @@ async function startServer(folder) {
     child.kill();
     try { await request('/desk.html'); return; } catch { /* another window may have been first; otherwise try the next one */ }
   }
-  throw new Error('Desk for Claude Code needs Python 3, and could not start it.');
+  throw new Error(process.platform === 'win32'
+    ? 'Desk for Claude Code needs Python 3, and could not start it. Install it from python.org or the Microsoft Store, then reload the window.'
+    : 'Desk for Claude Code needs Python 3, and could not start it.');
 }
 
 const run = (program, args) => new Promise(done => execFile(program, args, (problem, out) => done(problem ? '' : out.trim())));
