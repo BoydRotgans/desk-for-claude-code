@@ -16,6 +16,13 @@ const version = () => new Promise((resolve, reject) => http.get({ host: '127.0.0
   let text = ''; answer.on('data', part => { text += part; }); answer.on('end', () => { try { resolve(JSON.parse(text)); } catch (e) { reject(e); } });
 }).on('error', reject));
 
+// If VS Code hangs (a system dialog on a CI Mac, say), stop after 8 minutes with whatever is known, so the log says where.
+setTimeout(() => {
+  const file = path.join(OUT, 'result.json');
+  console.error('Timed out after 8 minutes.', fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : 'No results were written: VS Code did not get to run the checks.');
+  process.exit(1);
+}, 8 * 60000).unref();
+
 async function main() {
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
@@ -55,6 +62,7 @@ async function main() {
     while (!fs.existsSync(done)) await wait(1000);
     await wait(30000);
   })();
+  console.log('Starting VS Code with the extension.');
   await Promise.race([finished, runTests({
     extensionDevelopmentPath: ext,
     extensionTestsPath: path.join(__dirname, 'suite.js'),

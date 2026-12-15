@@ -4,9 +4,9 @@ const fs = require('fs'), http = require('http'), path = require('path');
 const { spawn, execFile } = require('child_process');
 
 const wait = ms => new Promise(done => setTimeout(done, ms));
-const get = route => new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port: 8124, path: route }, answer => {
+const get = route => new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port: 8124, path: route, timeout: 15000 }, answer => {
   let text = ''; answer.on('data', part => { text += part; }); answer.on('end', () => { try { resolve(JSON.parse(text)); } catch (e) { reject(e); } });
-}).on('error', reject));
+}).on('error', reject).on('timeout', function () { this.destroy(new Error(`${route} took too long`)); }));
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (problem) { return problem.code === 'EPERM'; } };
 
 function screenshot(file) {
