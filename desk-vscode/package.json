@@ -10,7 +10,7 @@
   "icon": "icon.png",
   "galleryBanner": { "color": "#1b1d22", "theme": "dark" },
   "keywords": ["claude", "claude code", "threads", "sessions", "agents", "dashboard"],
-  "publisher": "YOUR-PUBLISHER-ID",
+  "publisher": "BoydRotgans",
   "engines": { "vscode": "^1.94.0" },
   "categories": ["Other"],
   "extensionKind": ["ui"],
