@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.2
+
+- Listed under AI and Visualization in the stores, with better search keywords.
+
 ## 0.15.1
 
 - First release in the VS Code Marketplace and Open VSX, as Desk for Claude Code.
