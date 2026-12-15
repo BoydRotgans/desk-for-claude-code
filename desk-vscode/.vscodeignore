@@ -1,0 +1,8 @@
+# Only what the extension needs at run time goes into the .vsix.
+build.py
+art/**
+images/**
+dist/**
+*.vsix
+.DS_Store
+__pycache__/**

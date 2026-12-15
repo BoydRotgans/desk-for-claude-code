@@ -1,0 +1,78 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Desk for Claude Code project settings",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "The name of this project on the desk."
+    },
+    "color": {
+      "description": "The color of this project on the desk. With auto, the desk picks a random one that no other project on it has, and sticks to it. Or choose a name, which follows your VS Code theme, or your own color, like #12a5b8.",
+      "type": "string",
+      "format": "color-hex",
+      "anyOf": [
+        {
+          "enum": [
+            "auto",
+            "orange",
+            "red",
+            "blue",
+            "green",
+            "purple",
+            "pink",
+            "yellow",
+            "cyan"
+          ]
+        },
+        {
+          "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
+        }
+      ],
+      "defaultSnippets": [
+        {
+          "label": "auto",
+          "body": "auto"
+        },
+        {
+          "label": "orange",
+          "body": "orange"
+        },
+        {
+          "label": "red",
+          "body": "red"
+        },
+        {
+          "label": "blue",
+          "body": "blue"
+        },
+        {
+          "label": "green",
+          "body": "green"
+        },
+        {
+          "label": "purple",
+          "body": "purple"
+        },
+        {
+          "label": "pink",
+          "body": "pink"
+        },
+        {
+          "label": "yellow",
+          "body": "yellow"
+        },
+        {
+          "label": "cyan",
+          "body": "cyan"
+        },
+        {
+          "label": "your own color",
+          "body": "#${1:12a5b8}"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,1580 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desk</title>
+<style>
+  /* Inside VS Code the --vscode-… colours follow the theme. In a browser they do not exist and the second value is used. */
+  :root { color-scheme: light; --ink: var(--vscode-foreground, #1b1d22); --muted: var(--vscode-descriptionForeground, #5f6470);
+          --accent: var(--vscode-focusBorder, #2f5bea); --font: var(--vscode-font-family, system-ui, sans-serif);
+          --card: var(--vscode-editorHoverWidget-background, #1b1d22); --card-ink: var(--vscode-editorHoverWidget-foreground, #fff);
+          --card-soft: var(--vscode-descriptionForeground, #c3c7d1); --card-edge: var(--vscode-editorHoverWidget-border, transparent);
+          --note: var(--vscode-notifications-background, #1b1d22); --note-ink: var(--vscode-notifications-foreground, #fff);
+          --field: var(--vscode-input-background, #fff); --field-ink: var(--vscode-input-foreground, #1b1d22); --field-edge: var(--vscode-input-border, var(--vscode-editorWidget-border, #c9ccd4)); }
+  body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 14px/1.4 var(--font); color: var(--ink); background: var(--desk-background, #fff); }
+  .stage { position: relative; height: 100vh; overflow: hidden; }
+  canvas:focus-visible { outline-offset: -4px; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .note { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: var(--muted); pointer-events: none; padding: 24px; }
+  .card { position: absolute; left: 0; top: 0; width: max-content; max-width: min(340px, calc(100% - 16px)); padding: 12px 14px; border-radius: 12px; background: var(--card); color: var(--card-ink); border: 1px solid var(--card-edge); pointer-events: none; }
+  .card p { margin: 6px 0 0; color: var(--card-ink); opacity: 0.85; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow-wrap: anywhere; }
+  .card.question p { margin: 0; opacity: 1; -webkit-line-clamp: 9; }
+  .card.question b:not([hidden]) ~ p { margin-top: 4px; }
+  .card b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  .card .path { display: block; color: var(--card-ink); opacity: 0.85; font: 12px/1.45 var(--vscode-editor-font-family, ui-monospace, Menlo, monospace); overflow-wrap: anywhere; white-space: pre-line; margin-top: 4px; }
+  .card.pick { pointer-events: auto; }
+  .colours { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+  .colours button, .colours label { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 0; position: relative; cursor: pointer; flex: none; }
+  .colours .now { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--card-ink); }
+  .colours button:hover, .colours label:hover { transform: scale(1.15); }
+  .colours button.random { width: auto; height: 22px; padding: 0 9px; border-radius: 11px; border: 1px solid currentColor; background: none; color: inherit; font-size: 12px; line-height: 1; }
+  .colours label { background: conic-gradient(#f55, #fb3, #ee4, #5d6, #4cd, #57f, #b5f, #f5a, #f55); }
+  .colours input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .colours label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .card .sub { color: var(--card-soft); font-size: 12px; }
+  .find { position: absolute; left: 24px; bottom: 24px; width: min(260px, calc(100% - 220px)); padding: 10px 14px; font: inherit; border: 1px solid var(--field-edge); border-radius: 12px; background: var(--field); color: var(--field-ink); }
+  .archive { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--desk-background, #fff); }
+  .archive header { display: flex; gap: 8px; padding: 12px 12px 8px; }
+  .archive header input { flex: 1; min-width: 0; padding: 8px 12px; font: inherit; border: 1px solid var(--field-edge); border-radius: 10px; background: var(--field); color: var(--field-ink); }
+  .archive header button { border-radius: 10px; white-space: nowrap; }
+  .archive ul { list-style: none; margin: 0; padding: 0; }
+  .archive .rows { flex: 1; overflow-y: auto; padding: 0 6px 64px; } /* the message at the bottom fits under the last row */
+  .archive .row { display: flex; align-items: stretch; border-radius: 10px; }
+  .archive .row button { border: 0; background: none; text-align: left; }
+  .archive .go { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr auto; gap: 1px 10px; align-items: center; padding: 8px 6px 8px 8px; border-radius: 10px; }
+  .archive .go i { width: 14px; height: 14px; border-radius: 50%; }
+  .archive .go b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .archive .go span, .archive .go small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .archive .go small { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; }
+  .archive .more { width: 34px; padding: 0; border-radius: 10px; color: var(--muted); text-align: center !important; }
+  .archive .more svg { display: block; margin: auto; transition: transform 0.15s; }
+  .archive .more[aria-expanded=true] svg { transform: rotate(90deg); }
+  .archive .go:hover, .archive .more:hover { background: var(--vscode-list-hoverBackground, rgb(127 127 127 / 0.14)); }
+  .archive .chats { margin-left: 31px !important; padding-bottom: 6px !important; }
+  .archive .chats .go { grid-template-columns: 1fr auto; padding: 5px 8px; }
+  .archive .chats b { font-weight: 400; }
+  .archive .none { padding: 24px 12px; text-align: center; color: var(--muted); }
+  .toast { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); border-radius: 14px; white-space: nowrap; }
+  .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .toast { display: flex; gap: 14px; align-items: center; padding: 10px 12px 10px 18px; background: var(--note); color: var(--note-ink); border: 1px solid var(--card-edge); max-width: calc(100% - 32px); }
+  .toast span { overflow: hidden; text-overflow: ellipsis; }
+  .toast button { background: transparent; border-color: currentColor; color: inherit; padding: 4px 10px; }
+  button { font: inherit; padding: 8px 10px; border: 1px solid var(--field-edge); border-radius: 7px; background: var(--field); color: inherit; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (max-width: 480px) {
+    .card { padding: 8px 10px; font-size: 12px; max-width: min(230px, calc(100% - 16px)); }
+    .card p { -webkit-line-clamp: 2; margin-top: 3px; }
+    .card.question p { -webkit-line-clamp: 7; }
+    .card .sub, .card .path { font-size: 11px; }
+    .card.thread .path { display: none; }
+    .toast { bottom: 8px; padding: 6px 8px 6px 12px; font-size: 12px; gap: 8px; }
+  }
+  @media (max-width: 640px) { .toast { left: 8px; transform: none; max-width: calc(74% - 16px); } } /* keeps the corner in sight */
+</style>
+</head>
+<body>
+<main class="stage">
+  <canvas id="field" tabindex="0" role="application" aria-describedby="keys" aria-label="Your projects, with their threads inside"></canvas>
+  <div class="note" id="note">Loading your threads…</div>
+  <div class="card" id="card" hidden><b id="card-title"></b><span class="sub" id="card-sub"></span><span class="path" id="card-path"></span><div class="colours" id="colours" role="group" hidden></div><p id="card-asked"></p><p id="card-said"></p></div>
+  <input class="find" id="find" type="search" hidden>
+  <section class="archive" id="archive" aria-label="Archive" hidden>
+    <header><button type="button" id="back">‹ Desk</button><input id="seek" type="search" placeholder="Search" aria-label="Search projects and chats"></header>
+    <ul class="rows" id="rows"></ul>
+  </section>
+  <p id="keys" hidden>Arrow keys move between threads. Enter opens one in VS Code. Delete moves it to the archive, or back to the desk. N starts a new chat in its project; Delete cancels one that has not started. S opens the settings of its project. Escape leaves the archive.</p>
+  <div class="said" id="said" aria-live="polite"></div>
+  <div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button type="button" id="toast-action">Undo</button></div>
+</main>
+
+<script>
+const RADIUS = 80; // wobble sizes are described at this radius, then scaled
+const LOOK = {
+  fill: 0.9, push: 2.15, space: 7, pull: 1.3, drift: 0.12,
+  waves: [{ size: 5, bumps: 1, speed: -1.4 }, { size: 5, bumps: 2, speed: 2.2 }, { size: 4, bumps: 3, speed: -2.6 }],
+};
+const STATUS = { busy: 'Working', working: 'Working', waiting: 'Needs you', idle: 'Open', failed: 'Failed', stopped: 'Stopped' };
+const $ = id => document.getElementById(id);
+const canvas = $('field'), ctx = canvas.getContext('2d');
+const TAU = Math.PI * 2;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// In an empty VS Code window this page is a picker of recent projects: every project is one blob, without threads.
+const PICKER = window.DESK_MODE === 'picker', MOST = 16; // blobs to start with; searching looks through all of them
+const spots = () => view === 'desk' ? homes : archiveHomes;
+const isActive = x => ['busy', 'working', 'waiting'].includes(x.status);
+let threads = new Map(); // id -> thread, newest first
+let homes = {}, archiveHomes = {}; // project name -> [x, y] as a share of the field
+let projects = [];       // the field: project nodes > thread nodes > subagent nodes
+let W = 1, H = 1;
+let shape = 1;           // width / height of the window where a project was last put somewhere: the arrangement is made for that shape
+let arranged = {};       // project name -> [x, y] as a share of the field, the same in every window
+let stale = true;        // this page has just opened or was hidden, so it has to catch up with the others
+let first = window.DESK_FIRST; // a list to show at once, while the real one is on its way
+let current = null;      // id of the thread in the Claude tab you are in: it has the ring
+let focused = null;      // id of the thread chosen with the keyboard
+let view = 'desk', grab = null, loaded = false;
+let pending = null;      // a new chat you asked for, until its tab is there: { id, project, known, until }
+let chosen = null;       // the thread you clicked: it gets the ring at once, before VS Code has gone there
+let born = -1e9;          // when you asked for the last new chat: its blob still moves to its place then
+const justBorn = () => performance.now() - born < 800;
+const cancelled = new Set(); // new chats you closed, until VS Code has closed them too
+let mouse = null;        // where the pointer is, while it is over the field
+
+// Blend two hex colours in OKLab, which keeps the in-between steps clean and evenly spaced.
+function mix(from, to, t) {
+  const toLab = hex => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+  };
+  const a = toLab(from), z = toLab(to);
+  const [L, A, B] = a.map((v, i) => v + (z[i] - v) * t);
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+  return '#' + [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]
+    .map(c => Math.min(1, Math.max(0, c)))
+    .map(c => c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)
+    .map(c => Math.round(c * 255).toString(16).padStart(2, '0')).join('');
+}
+// ---- Colours ---------------------------------------------------------------
+
+const BROWSER = { // used when there is no VS Code theme
+  centres: ['#ffb020', '#ff5a5f', '#3d7bff', '#1fb57a', '#9b5cff', '#ff78bd', '#d9c81e', '#12b5c4'], edge: '#f0f0f0', ink: '#1b1d22', name: '#5f6470',
+  corner: ['#e2e5eb', '#d3d7e0'], cornerOver: ['#c9d4fb', '#a9bbf8'], badge: '#1b1d22', badgeInk: '#fff', focus: '#1b1d22',
+  flash: '#fff', outline: null, font: 'system-ui, sans-serif',
+};
+const CHARTS = ['charts-orange', 'charts-red', 'charts-blue', 'charts-green', 'charts-purple', 'terminal-ansiMagenta', 'charts-yellow', 'terminal-ansiCyan'];
+let LOOKS; // the palette in use
+let RINGS; // per project colour, from the pale outside to the full colour in the middle
+const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+
+function brightness(hex) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+const contrast = (a, b) => { const [x, y] = [brightness(a), brightness(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+// The theme's text colour, moved towards black or white only as far as it takes to read well on this background.
+function readable(ink, on, least = 4.5) {
+  const end = contrast('#ffffff', on) > contrast('#000000', on) ? '#ffffff' : '#000000';
+  let colour = ink;
+  for (let t = 0.1; contrast(colour, on) < least && t < 1.05; t += 0.1) colour = mix(ink, end, Math.min(1, t));
+  return colour;
+}
+
+function addColour(key, centre) {
+  const ring = RINGS[key] = [1, 0.74, 0.5, 0.25, 0].map(t => mix(centre, LOOKS.edge, t));
+  LOOKS.title[key] = readable(LOOKS.ink, ring[1], 6.5);
+  LOOKS.small[key] = readable(mix(LOOKS.title[key], ring[1], 0.2), ring[1]);
+}
+// A project's colour is a number from the palette, or the #rrggbb from its settings file.
+function addOwnColours() { for (const t of threads.values()) if (!RINGS[t.colour]) addColour(t.colour, t.colour); }
+
+function readTheme() {
+  const style = getComputedStyle(document.documentElement);
+  const raw = name => style.getPropertyValue('--vscode-' + name).trim();
+  const solid = (colour, under) => { // any CSS colour as #rrggbb, with see-through ones laid over what is under them
+    pixel.fillStyle = under; pixel.fillRect(0, 0, 1, 1);
+    pixel.fillStyle = colour; pixel.fillRect(0, 0, 1, 1);
+    return '#' + [...pixel.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => v.toString(16).padStart(2, '0')).join('');
+  };
+  if (!raw('foreground')) LOOKS = { ...BROWSER };
+  else {
+    const back = solid(raw('sideBar-background') || raw('editor-background') || '#1f1f1f', '#808080');
+    const get = (name, fallback) => raw(name) ? solid(raw(name), back) : fallback;
+    const ink = get('foreground', '#cccccc'), accent = get('button-background', get('focusBorder', '#0078d4'));
+    const edge = mix(back, ink, 0.09);
+    const centres = CHARTS.map((name, i) => get(name, BROWSER.centres[i]));
+    const badge = get('badge-background', accent);
+    LOOKS = {
+      centres, edge, ink, name: readable(get('descriptionForeground', ink), edge), font: raw('font-family') || BROWSER.font,
+      corner: [mix(back, ink, 0.17), mix(back, ink, 0.24)], cornerOver: [mix(back, accent, 0.45), mix(back, accent, 0.7)],
+      badge, badgeInk: readable(get('badge-foreground', '#ffffff'), badge), focus: get('focusBorder', ink),
+      flash: brightness(back) < 0.2 ? '#ffffff' : mix(back, '#ffffff', 0.7), outline: raw('contrastBorder') ? get('contrastBorder', ink) : null,
+    };
+  }
+  RINGS = {}; LOOKS.title = {}; LOOKS.small = {};
+  LOOKS.centres.forEach((centre, i) => addColour(i, centre));
+  addOwnColours();
+  for (const p of projects) for (const t of p.children) t.wrapKey = null; // another font may wrap differently
+}
+readTheme();
+// VS Code changes these when you pick another theme.
+const themeWatch = new MutationObserver(readTheme);
+themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+themeWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+// ---- Server ----------------------------------------------------------------
+
+async function post(path, body) {
+  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const answer = await response.json();
+  if (!response.ok) throw new Error(answer.error);
+  return answer;
+}
+let asked = 0;
+function take(data) {
+  data = withNewChats(data);
+  threads = new Map(data.threads.map(t => [t.id, { name: t.project, ...t }]));
+  addOwnColours();
+  homes = data.projects;
+  if (chosen && (data.thread === chosen.id || data.thread !== chosen.from || Date.now() > chosen.until)) chosen = null;
+  current = pending && !pending.off ? pending.id : chosen?.id || data.thread || null;
+  shape = data.shape || 1;
+  loaded = true;
+  sync();
+  if (stale && W > 1) { stale = false; catchUp(); }
+}
+// New chats: the one you just asked for stands in until its tab is there, and then goes on as the same blob.
+function rename(from, to) {
+  const all = projects.flatMap(p => p.children), n = all.find(n => n.id === from);
+  if (n && !all.some(n => n.id === to)) { n.id = to; if (focused === from) focused = to; }
+  if (kept.has(from) && from !== to) { // it keeps its place
+    const off = kept.get(from);
+    kept.delete(from);
+    if (from === 'new:0:0') keepPlaces([[to, off]]); else kept.set(to, off); // the server does the rest itself
+  }
+}
+function withNewChats(data) {
+  let list = data.threads;
+  if (arriving) {
+    if (Date.now() > arriving.until || list.some(t => !t.archived && t.project === arriving.project)) arriving = null;
+    else list = [...list, arriving.data];
+  }
+  if (pending) {
+    const tab = list.find(t => t.draft && t.project === pending.project && !pending.known.has(t.id));
+    if (tab && pending.off) { closeChat(tab.id); pending = null; }
+    else if (tab) { rename(pending.id, tab.id); pending = null; }
+    else if (Date.now() > pending.until) pending = null;
+    else if (!pending.off) list = [...list.filter(t => !(t.placeholder && !t.draft && t.project === pending.project)), pending.data];
+  }
+  for (const id of cancelled) if (!list.some(t => t.id === id)) cancelled.delete(id);
+  for (const t of list) if (t.was) rename(t.was, t.id); // it has started
+  return { ...data, threads: list.filter(t => !cancelled.has(t.id)) };
+}
+async function newChat(project, at) {
+  if (pending && !pending.off) return; // one at a time
+  const like = project.data.list[0], id = 'new:0:0';
+  const data = { ...like, id, at, title: 'New chat', placeholder: true, draft: true, status: 'idle', agents: [], tokens: false, size: 0, spot: null, was: null, home: null, archived: false };
+  const others = project.children.filter(t => !t.leaving && !(t.data.placeholder && !t.data.draft));
+  if (at && others.length) kept.set(id, picked([(at.x - project.x) / project.r, (at.y - project.y) / project.r])); else kept.delete(id); // alone it has the whole project
+  born = performance.now();
+  pending = { id, project: project.id, data, until: Date.now() + 20000, known: new Set([...threads.values()].filter(t => t.draft).map(t => t.id)) };
+  asked++; // ignore any list that was requested before this
+  for (const t of threads.values()) if (t.placeholder && !t.draft && t.project === project.id) threads.delete(t.id);
+  threads.set(id, data);
+  current = id;
+  sync();
+  const mine = pending;
+  try {
+    const { chat } = await post('/api/new', { project: project.id });
+    if (chat && pending === mine) { // its tab is there
+      pending = null;
+      if (mine.off) return closeChat(chat).then(load);
+      asked++;
+      if (threads.has(chat)) threads.delete(id); // an empty chat that was open already
+      else { rename(id, chat); threads = new Map([...threads].map(([key, t]) => key === id ? [chat, { ...t, id: chat }] : [key, t])); }
+      current = chat;
+      sync();
+    }
+  } catch (error) { if (pending === mine) pending = null; toast(error.message || 'The desk server is not answering.'); }
+  load();
+}
+async function closeChat(id) {
+  cancelled.add(id);
+  try { await post('/api/cancel', { id }); } catch (error) { cancelled.delete(id); toast(error.message || 'The desk server is not answering.'); }
+}
+function cancelChat(id) {
+  asked++;
+  threads.delete(id);
+  kept.delete(id);
+  if (pending?.id === id) pending.off = true; // its tab is still on its way: that is closed when it is there
+  else closeChat(id).then(load);
+  if (current === id) current = null;
+  hideCard();
+  sync();
+}
+
+async function load() {
+  const turn = ++asked;
+  try {
+    const response = await fetch('/api/threads');
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    if (turn !== asked) return; // a newer request or a change here has overtaken this one
+    take(data);
+  } catch {
+    $('note').hidden = false;
+    $('note').textContent = 'The desk server is not answering. Start it with: python3 desk.py';
+  }
+}
+
+// With tabs: true, the Claude tabs of these threads close as well. The answer says where they were, and gives them back.
+async function setArchived(ids, archived, undoable = true, tabs = archived) {
+  const list = ids.map(id => threads.get(id)).filter(t => t && !t.placeholder);
+  ids = list.map(t => t.id);
+  if (!list.length) return;
+  asked++; // ignore any list that was requested before this change
+  list.forEach(t => { t.archived = archived; });
+  sync();
+  const what = list.length === 1 ? list[0].title : `${list.length} threads from ${list[0].name}`;
+  try {
+    const closed = (await post('/api/archive', { ids, archived, tabs })).tabs || [], open = new Set(closed.flatMap(c => c.ids));
+    const later = archived && list.some(t => t.atWork && open.has(t.id)) ? ' · its tab closes when it is done' : '';
+    if (undoable) toast(`${archived ? 'Archived' : 'Back on your desk'}: ${what}${later}`, 'Undo', () => setArchived(ids, !archived, false, archived ? closed : true));
+  } catch (error) { toast(error.message || 'That could not be saved.'); }
+  load();
+}
+
+let opening = null;
+async function openThread(id) {
+  if (opening === id) return; // a double click should not open it twice
+  opening = id;
+  chosen = { id, from: current, until: Date.now() + 5000 };
+  current = id;
+  const slow = setTimeout(() => toast(`Opening ${threads.get(id).title}`), 800);
+  try { await post('/api/open', { id }); clearTimeout(slow); } catch (error) { clearTimeout(slow); chosen = null; toast(error.message || 'The desk server is not answering.'); }
+  opening = null;
+}
+
+// ---- The archive -------------------------------------------------------------
+
+// A list of projects, the one you worked with last on top. A project opens its window and is on the desk at once; its
+// chats with a tab there come back by themselves. Fold it open to get one chat.
+const unfolded = new Set(); // projects whose chats are showing
+let arriving = null;        // a project on its way to the desk: { project, data, until }
+let listed = '';            // what the list shows, so it is only built again when something changed
+function archiveRows() {
+  const query = $('seek').value.trim().toLowerCase(), has = text => String(text || '').toLowerCase().includes(query), groups = new Map();
+  for (const t of threads.values()) if (!t.placeholder) groups.set(t.project, [...(groups.get(t.project) || []), t]);
+  return [...groups].map(([id, all]) => {
+    const chats = all.filter(t => t.archived).sort((a, b) => b.updated - a.updated), found = query ? chats.filter(t => has(t.title) || has(t.prompt)) : chats, named = !query || has(all[0].name) || has(id);
+    return { id, name: all[0].name, colour: all[0].colour, updated: Math.max(...all.map(t => t.updated)), count: chats.length, here: all.length - chats.length,
+             open: unfolded.has(id) || !!query && found.length > 0 && !named, chats: named && !found.length ? chats : found, shown: chats.length && (named || found.length) };
+  }).filter(p => p.shown).sort((a, b) => b.updated - a.updated);
+}
+function renderArchive() {
+  const rows = archiveRows(), look = JSON.stringify([rows.map(p => [p.id, p.name, RINGS[p.colour][4], ago(p.updated), p.count, p.here, p.open, p.open && p.chats.map(t => [t.id, t.title, ago(t.updated)])]), $('seek').value]);
+  if (look === listed) return;
+  listed = look;
+  const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
+  const at = document.activeElement?.dataset?.key, button = (key, props, ...children) => { const el = make('button', { type: 'button', ...props }, ...children); el.dataset.key = key; return el; };
+  $('rows').replaceChildren(...rows.map(p => {
+    const dot = make('i'), more = button('more:' + p.id, { className: 'more', title: p.open ? 'Hide its chats' : 'Show its chats', onclick: () => { if (!unfolded.delete(p.id)) unfolded.add(p.id); renderArchive(); } });
+    dot.style.background = RINGS[p.colour][4];
+    more.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2l4 4-4 4"/></svg>';
+    more.setAttribute('aria-expanded', p.open);
+    more.setAttribute('aria-label', `Chats of ${p.name}`);
+    const go = button('go:' + p.id, { className: 'go', title: 'Open this project', onclick: () => openProject(p.id), oncontextmenu: e => { e.preventDefault(); openSettings(p.id); } },
+      dot, make('b', { textContent: p.name }), make('span', { textContent: ago(p.updated) }), make('small', { textContent: `${p.count} chat${p.count === 1 ? '' : 's'}${p.here ? ' · also on your desk' : ''}` }));
+    const item = make('li', {}, make('div', { className: 'row' }, go, more));
+    if (p.open) item.append(make('ul', { className: 'chats' }, ...p.chats.map(t => make('li', { className: 'row' }, button('chat:' + t.id, { className: 'go', title: t.prompt || t.title, onclick: () => openArchived(t.id) }, make('b', { textContent: t.title }), make('span', { textContent: ago(t.updated) }))))));
+    return item;
+  }));
+  if (!rows.length) $('rows').append(make('li', { className: 'none', textContent: $('seek').value.trim() ? 'Nothing in the archive matches that.' : 'Your archive is empty.' }));
+  if (at) [...$('rows').querySelectorAll('[data-key]')].find(el => el.dataset.key === at)?.focus();
+}
+async function openProject(name) {
+  const all = [...threads.values()].filter(t => t.project === name), like = all.find(t => t.archived); // newest first
+  if (!like) return;
+  if (!all.some(t => !t.archived)) { // stands in on the desk until its window is there
+    const data = { ...like, id: 'open:' + like.cwd, title: 'Opening…', opening: true, placeholder: true, draft: false, archived: false, status: 'idle', agents: [], tokens: false, unseen: false, size: 0, spot: null, was: null, home: null };
+    arriving = { project: name, data, until: Date.now() + 20000 };
+    asked++;
+    threads.set(data.id, data);
+  }
+  show('desk');
+  try { await post('/api/open', { id: like.id, project: true }); } catch (error) { arriving = null; toast(error.message || 'The desk server is not answering.'); load(); }
+}
+async function openArchived(id) { // one chat: on the desk, and in a tab
+  show('desk');
+  await setArchived([id], false, false);
+  openThread(id);
+}
+$('back').onclick = () => show('desk');
+$('seek').oninput = () => { $('rows').scrollTop = 0; renderArchive(); };
+$('archive').addEventListener('keydown', e => { // arrows move through the list, from the search field too
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], row = document.activeElement?.dataset?.key;
+  if (step) {
+    const all = [...$('rows').querySelectorAll('.go')], now = all.indexOf(document.activeElement);
+    e.preventDefault();
+    if (now + step < 0) $('seek').focus(); else all[Math.min(all.length - 1, now + step)]?.focus();
+  } else if (e.key === 'Enter' && e.target === $('seek')) $('rows').querySelector('.chats .go, .go')?.click();
+  else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && row?.startsWith('go:') && unfolded.has(row.slice(3)) === (e.key === 'ArrowLeft')) document.activeElement.nextElementSibling.click();
+});
+
+// Opens the settings file of a project, where you set its name and colour.
+async function openSettings(project) {
+  try { await post('/api/settings', { project }); } catch (error) { toast(error.message || 'The desk server is not answering.'); }
+}
+
+// Colours on the card of a project: the eight of the theme, one of your own, or a random one.
+const NAMES = ['orange', 'red', 'blue', 'green', 'purple', 'pink', 'yellow', 'cyan'];
+let choosing = false; // the system's colour picker is open
+function showColours(project) {
+  const { colour, auto, name } = project.data.list[0];
+  $('colours').setAttribute('aria-label', `Colour of ${name}`);
+  const dots = NAMES.map((title, i) => {
+    const dot = Object.assign(document.createElement('button'), { type: 'button', title, className: colour === i ? 'now' : '' });
+    dot.setAttribute('aria-label', title);
+    dot.setAttribute('aria-pressed', colour === i && !auto);
+    dot.style.background = LOOKS.centres[i];
+    dot.onclick = () => setColour(project, title, i);
+    return dot;
+  });
+  const own = document.createElement('label'), input = Object.assign(document.createElement('input'), { type: 'color' });
+  own.title = 'Your own colour';
+  own.className = typeof colour === 'string' ? 'now' : '';
+  input.setAttribute('aria-label', 'Your own colour');
+  input.value = typeof colour === 'string' ? colour : RINGS[colour][4];
+  input.onclick = () => { choosing = true; };
+  input.oninput = () => paint(project, input.value); // show it while you choose
+  input.onchange = () => { choosing = false; setColour(project, input.value, input.value); };
+  input.onblur = () => { choosing = false; };
+  own.append(input);
+  const random = Object.assign(document.createElement('button'), { type: 'button', className: 'random', textContent: 'Random', title: 'Pick another random colour' });
+  random.onclick = () => setColour(project, 'auto');
+  $('colours').replaceChildren(...dots, own, random);
+}
+function paint(project, colour) {
+  asked++; // ignore any list that was requested before this change
+  for (const t of threads.values()) if (t.project === project.id) t.colour = colour;
+  addOwnColours();
+}
+async function setColour(project, name, colour) {
+  if (colour !== undefined) paint(project, colour);
+  try { await post('/api/colour', { project: project.id, colour: name }); } catch (error) { toast(error.message || 'The desk server is not answering.'); }
+  await load();
+  if (cardFor === project && !$('card').hidden) showColours(project);
+}
+
+let toastTimer;
+function toast(text, label, action) {
+  $('toast-text').textContent = text;
+  $('toast-action').hidden = !action;
+  $('toast-action').textContent = label || '';
+  $('toast-action').onclick = () => { $('toast').hidden = true; action(); };
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, action ? 8000 : 4000);
+}
+
+// ---- The nested field ------------------------------------------------------
+
+// A node is a soft shape. Its position is its own, its size follows from what it holds.
+function node(level, id, parent, x, y) {
+  return { level, id, parent, x, y, vx: 0, vy: 0, r: 1, target: 1, wobble: 0, glow: 0, border: 0, share: 0, spot: null, grip: 0, glide: false, dots: 0, spin: 0, turned: 0, count: 0, lift: 0, hover: 0, children: [], data: null, off: [0, 0],
+           heading: Math.random() * TAU, phases: [0, 1, 2].map(() => Math.random() * TAU), radii: null, walls: [] };
+}
+
+// The way to the archive, or from the archive back to the desk: a fixed blob in the bottom right corner. Projects press against it like against each other.
+const cornerBlob = Object.assign(node(0, 'corner', null, 0, 0), { corner: true, rest: 0, hot: 0 });
+function placeCorner() {
+  const b = cornerBlob;
+  b.rest = Math.min(78, Math.min(W, H) * 0.14);
+  b.target = b.rest * (PICKER ? 1 : grab?.moved ? (grab.over ? 1.6 : 1.35) : swallowing() ? 1.35 : 1);
+  b.x = W - b.r * 0.86;
+  b.y = H - b.r * 0.86;
+  b.vx = b.vy = 0;
+}
+
+// Make a list of child nodes match the wanted data. Nodes that are gone shrink away first.
+function match(list, wanted, create) {
+  for (const data of wanted) {
+    let n = list.find(c => c.id === data.id);
+    if (!n) list.push(n = create(data));
+    n.data = data;
+    n.leaving = n.into = false;
+  }
+  const ids = new Set(wanted.map(d => d.id));
+  list.forEach(n => { if (!ids.has(n.id)) n.leaving = true; });
+}
+
+function sync() {
+  const all = [...threads.values()], onDesk = all.filter(t => !t.archived), query = $('find').value.trim().toLowerCase();
+  const shown = PICKER ? all.filter(t => `${t.name} ${t.cwd}`.toLowerCase().includes(query)).slice(0, MOST) : view === 'desk' ? onDesk : [];
+  const groups = new Map();
+  for (const t of shown) groups.set(t.project, [...(groups.get(t.project) || []), t]);
+  placeProjects(groups);
+  arrange([...groups].map(([id, list]) => ({ id, threads: threadsOf(list) })));
+
+  match(projects, [...groups].map(([name, list]) => ({ id: name, name: list[0].name, list })),
+    d => node(0, d.id, null, arranged[d.id][0] * W, arranged[d.id][1] * floor()));
+  projects.sort((a, b) => a.id < b.id ? -1 : 1); // the same one on top in every window
+  takePlaces();
+  for (const p of projects) {
+    if (p.leaving) { p.children.forEach(c => { c.leaving = true; }); continue; }
+    const near = r => (Math.random() - 0.5) * r;
+    match(p.children, p.data.list, d => Object.assign(node(1, d.id, p, d.at?.x ?? p.x, d.at?.y ?? p.y), d.at ? { r: plus.r } : {})); // a new chat grows where you clicked
+    for (const { id, off: own } of threadsOf(p.data.list)) {
+      const c = p.children.find(c => c.id === id), off = seats[id] || own;
+      if (c.r < 2) { c.x = p.x + off[0] * p.r; c.y = p.y + off[1] * p.r; } // new
+      else if (!isHeld(c) && !c.loose && Math.hypot(off[0] - c.off[0], off[1] - c.off[1]) > 0.8) c.glide = true;
+      c.off = off;
+    }
+    for (const t of p.children) {
+      if (t.leaving) continue;
+      const agents = t.data.agents;
+      match(t.children, agents, d => node(2, d.id, t, t.x + near(10), t.y - 5 + near(10)));
+      // Older subagents start on the left and newer ones on the right.
+      for (const c of t.children) {
+        const i = agents.findIndex(d => d.id === c.id);
+        if (i >= 0) c.off = [agents.length > 1 ? (i / (agents.length - 1) - 0.5) * 1.1 : 0, -0.38];
+      }
+    }
+  }
+
+  if (view === 'archive') renderArchive();
+  $('note').hidden = shown.length > 0 || view === 'archive';
+  if (PICKER) { $('note').textContent = query ? 'No project matches that.' : 'No recent projects yet.'; }
+  else if (loaded) $('note').textContent = threads.size ? 'Your desk is empty. Click the archive to get a thread back.' : 'No Claude Code threads found on this computer.';
+  if (!shown.some(t => t.id === focused)) focused = PICKER && shown[0]?.id || null; // the picker always has one chosen, so Enter works right away
+}
+
+// Projects without a place yet go where their threads were before, or in rows across the field.
+function placeProjects(groups) {
+  const places = spots(), homeless = [...groups.keys()].filter(name => !places[name]);
+  if (!homeless.length) return;
+  const rows = homeless.length > 2 || homeless.length === groups.size ? snake(homeless.length) : null;
+  homeless.forEach((name, i) => {
+    const before = view === 'desk' ? groups.get(name).map(t => t.home).filter(Boolean) : [];
+    const mean = k => before.reduce((sum, h) => sum + h[k], 0) / before.length;
+    places[name] = before.length ? [mean(0), mean(1)] : rows ? rows[i] : [0.4 + Math.random() * 0.2, 0.4 + Math.random() * 0.2];
+  });
+  if (view === 'desk') saveHomes(homeless); // the archive is laid out anew each time
+}
+const saveHomes = (names, shape) => PICKER ? null : post('/api/homes', { homes: Object.fromEntries(names.map(n => [n, homes[n]])), shape }).catch(() => {});
+
+function snake(count) {
+  const columns = Math.max(1, Math.round(Math.sqrt(count * W / H))), rows = Math.ceil(count / columns);
+  return Array.from({ length: count }, (_, i) => {
+    const row = Math.floor(i / columns), inRow = Math.min(columns, count - row * columns);
+    const column = row % 2 ? inRow - 1 - i % columns : i % columns;
+    return [(column + 0.5) / inRow, (row + 0.5) / rows];
+  });
+}
+
+// Where everything goes. The blobs are pressed together once, out of sight, with only what all windows share and nothing
+// random. So the desk is the same in every window, and the blobs you see just move to these places.
+// First for the shape of the window where it was arranged, then from there for the shape of this one.
+const shared = () => !PICKER && view === 'desk';
+let onField = [];        // what was arranged last: { id, threads }
+let seats = {};          // thread id -> [x, y] in its project, in project radii
+let planning = false, planKey = '';
+function arrange(list = onField, put = null) {
+  onField = list;
+  if (!shared()) { arranged = spots(); seats = {}; planKey = ''; return; }
+  const key = JSON.stringify([list.map(p => [p.id, homes[p.id], p.threads]), shape, W, H, put]);
+  if (key === planKey) return;
+  planKey = key;
+  const sorted = [...list].sort((a, b) => a.id < b.id ? -1 : 1), base = settle(sorted, homes, 600 * shape, 600, p => p.id === put ? 60 : 0);
+  if (put) for (const p of sorted) homes[p.id] = base.places[p.id].map(v => Math.round(v * 1e4) / 1e4); // everything stays as it is now
+  const fresh = sorted.flatMap(p => p.threads).filter(({ id }) => !threads.get(id)?.spot && !kept.has(id) && !/^open:|^new:0:/.test(id)); // these stay where they come to rest now
+  keepPlaces(fresh.map(({ id }) => [id, rounded(base.seats[id])]));
+  ({ places: arranged, seats } = settle(sorted.map(p => ({ ...p, threads: p.threads.map(t => ({ id: t.id, off: base.seats[t.id], own: t.off[2] })) })), base.places, W, H, () => 30)); // holds on to what is above, below and beside what
+}
+function settle(list, from, w, h, grip) {
+  const before = { projects, W, H, grab }, corner = { ...cornerBlob };
+  [projects, W, H, grab, planning] = [[], w, h, null, true];
+  try {
+    placeCorner();
+    cornerBlob.r = cornerBlob.rest; cornerBlob.lift = 0;
+    placeCorner();
+    list.forEach((item, i) => {
+      const p = Object.assign(node(0, item.id, null, from[item.id][0] * w + Math.cos(i * 2.4), from[item.id][1] * h + Math.sin(i * 2.4)), { data: {}, spot: from[item.id], grip: grip(item), heading: i });
+      p.children = item.threads.map(({ id, off, own }, k) => Object.assign(node(1, id, p, p.x, p.y), { data: { agents: [] }, off, grip: (p.grip === 30 ? 30 : 10) * (own || off[2] ? 5 : 1), heading: k }));
+      projects.push(p);
+    });
+    setTargets();
+    for (const p of projects) { p.r = p.target; for (const t of p.children) Object.assign(t, { r: t.target, x: p.x + t.off[0] * p.r, y: p.y + t.off[1] * p.r }); }
+    for (let i = 0; i < 90; i++) { // the threads grow from their own places, so they press each other aside gently and nobody is thrown to the other side
+      for (const p of projects) for (const t of p.children) t.r = t.target * Math.min(1, 0.25 + 0.75 * i / 60);
+      shapes();
+      for (let k = 0; k < 8; k++) step(1 / 100);
+    }
+    return { places: Object.fromEntries(projects.map(p => [p.id, [p.x / w, p.y / h]])),
+             seats: Object.fromEntries(projects.flatMap(p => p.children.map(t => [t.id, [(t.x - p.x) / p.r, (t.y - p.y) / p.r]]))) };
+  } finally {
+    ({ projects, W, H, grab } = before);
+    Object.assign(cornerBlob, corner);
+    planning = false;
+  }
+}
+// Every thread keeps its place in its project: where you clicked for it, where you dragged it, or where it first came to
+// rest. So a new one never makes the others change sides. The server remembers the places, for every window.
+// A third number, 1, means that you picked the place yourself: then the others make room.
+const kept = new Map(); // thread id -> [x, y] or [x, y, 1], also before the server knows it
+const picked = ([x, y]) => { const k = Math.min(1, 0.62 / (Math.hypot(x, y) || 1)); return [...rounded([x * k, y * k]), 1]; }; // the middle of a blob cannot be at the very edge
+const rounded = off => off.map(v => Math.round(v * 1e4) / 1e4);
+function threadsOf(list) {
+  const sorted = [...list].sort((a, b) => (a.was || a.id) < (b.was || b.id) ? -1 : 1), own = new Map();
+  for (const t of sorted) { const mine = kept.get(t.id), off = t.spot && (t.spot[2] || !mine?.[2]) ? t.spot : mine; if (off) /* a picked place wins */ own.set(t.id, off); }
+  if (!own.size) sorted.forEach((t, i) => own.set(t.id, sorted.length > 1 ? [Math.cos(i / sorted.length * TAU) * 0.5, Math.sin(i / sorted.length * TAU) * 0.5] : [0, 0]));
+  for (const t of sorted) { // one without a place goes where there is most room
+    if (own.has(t.id)) continue;
+    const room = ([x, y]) => Math.min(...[...own.values()].map(([a, b]) => Math.hypot(a - x, b - y)));
+    own.set(t.id, circle(16).map(([c, s]) => [c * 0.55, s * 0.55]).reduce((best, off) => room(off) > room(best) + 1e-6 ? off : best));
+  }
+  return shiftAlong(sorted.map(t => ({ id: t.id, off: own.get(t.id) })));
+}
+// Up to six threads sit in a ring. When two are too close, they shift along it, so they stay in the same order around the
+// project and nobody crosses to the other side. The places you picked yourself hardly move.
+function shiftAlong(list) {
+  if (list.length < 2 || list.length > 6) return list;
+  const all = list.map(({ id, off }) => ({ id, off, far: Math.hypot(off[0], off[1]), angle: Math.atan2(off[1], off[0]), give: off[2] ? 0.1 : 1 }));
+  const out = all.filter(t => t.far > 0.12), middle = all.filter(t => t.far <= 0.12);
+  for (const t of middle) { // one that had the middle goes to the widest gap
+    const angles = out.map(o => o.angle).sort((a, b) => a - b), gaps = angles.map((a, i) => [(angles[i + 1] ?? angles[0] + TAU) - a, a]);
+    const [gap, from] = gaps.reduce((best, g) => g[0] > best[0] + 1e-9 ? g : best, [0, 0]);
+    t.angle = angles.length ? from + gap / 2 : 0;
+    out.push(t);
+  }
+  const turn = a => Math.atan2(Math.sin(a), Math.cos(a));
+  for (const t of out) t.angle = turn(t.angle);
+  out.sort((a, b) => a.angle - b.angle || (a.id < b.id ? -1 : 1));
+  const least = TAU / out.length * 0.94;
+  for (let round = 0; round < 300; round++) {
+    for (let i = 0; i < out.length; i++) {
+      const a = out[i], b = out[(i + 1) % out.length], need = least - (b.angle - a.angle + (i === out.length - 1 ? TAU : 0));
+      if (need <= 0) continue;
+      a.angle -= need * a.give / (a.give + b.give); b.angle += need * b.give / (a.give + b.give);
+    }
+  }
+  const at = new Map(out.map(t => { const far = Math.min(0.62, Math.max(0.48, t.far)); return [t.id, [Math.cos(t.angle) * far, Math.sin(t.angle) * far, ...t.off.slice(2)]]; }));
+  return list.map(({ id }) => ({ id, off: at.get(id) }));
+}
+function keepPlaces(places) { // [[id, off]]
+  if (!places.length) return;
+  for (const [id, off] of places) kept.set(id, off);
+  post('/api/homes', { spots: Object.fromEntries(places) }).catch(() => {});
+}
+// A project with a new place further away lifts off, glides over the others, and settles between them when it is there.
+function takePlaces() {
+  for (const p of projects) {
+    const spot = arranged[p.id], before = p.spot;
+    if (!spot || p.leaving) continue;
+    p.spot = spot;
+    if (PICKER || view === 'archive' || isHeld(p) || before && Math.hypot(spot[0] - before[0], spot[1] - before[1]) < 0.004) continue;
+    const to = goal(p);
+    if (Math.hypot(to.x - p.x, to.y - p.y) > p.r * 1.5) p.glide = true; // closer by, it presses past the others
+  }
+}
+const goal = p => p.parent ? { x: p.parent.x + p.off[0] * p.parent.r, y: p.parent.y + p.off[1] * p.parent.r } : ({ x: Math.min(W - p.r, Math.max(p.r, p.spot[0] * W)), y: Math.min(floor() - p.r, Math.max(p.r, p.spot[1] * floor())) });
+function steer(p) {
+  if (!p.glide) return;
+  const to = goal(p);
+  if (p.leaving || Math.hypot(to.x - p.x, to.y - p.y) < p.r * 0.1) p.glide = false;
+}
+// After being hidden: go straight to how the desk is now, without showing the way there.
+function catchUp() {
+  if (grab) return;
+  projects = projects.filter(p => !p.leaving);
+  for (const p of projects) {
+    p.children = p.children.filter(t => !t.leaving);
+    for (const t of p.children) t.children = t.children.filter(c => !c.leaving);
+  }
+  placeCorner();
+  for (let i = 0; i < 3; i++) { setTargets(); for (const n of everyNode()) n.r = n.target; } // the size of a subagent follows from its thread
+  for (const p of projects) {
+    Object.assign(p, goal(p), { vx: 0, vy: 0, lift: 0, glide: false });
+    for (const t of p.children) {
+      Object.assign(t, { x: p.x + t.off[0] * p.r, y: p.y + t.off[1] * p.r, vx: 0, vy: 0, lift: 0, loose: false, glide: false });
+      for (const c of t.children) Object.assign(c, { x: t.x + c.off[0] * t.r, y: t.y + c.off[1] * t.r, vx: 0, vy: 0 });
+    }
+  }
+  for (let i = 0; i < 60; i++) { shapes(); for (let k = 0; k < 4; k++) step(STEP); }
+  for (const n of everyNode()) n.border = n.id === current ? 1 : 0;
+}
+const isHeld = n => !!grab?.moved && grab.node === n;
+// Dropped in the corner: it sinks into it while it shrinks away, instead of going back to its place.
+const swallowed = n => !!(n.into && n.leaving);
+const swallowing = () => projects.some(p => swallowed(p) && p.r > 6 || p.children.some(t => swallowed(t) && t.r > 6));
+
+// What you drag gets smaller, most of all above the corner, so you can see where it will land.
+const carried = n => isHeld(n) ? (grab.over ? 0.35 : 0.8) : 1;
+
+// Recent threads and active work are bigger, and a project is as big as its threads need.
+function setTargets() {
+  const now = Date.now() / 1000;
+  let total = 0;
+  for (const p of projects) {
+    let area = 0, count = 0;
+    for (const t of p.children) {
+      t.weight = t.leaving ? 0 : planning ? 1 : t.data.placeholder ? 0.8 : PICKER ? 0.85 + 0.55 * Math.exp(-t.data.rank / 4) : 0.85 + 0.35 * Math.exp(-Math.max(0, now - t.data.updated) / 172800) + (isActive(t.data) ? 0.15 : 0);
+      area += t.weight ** 2;
+      count += !t.leaving;
+    }
+    p.area = p.leaving ? 0 : area / (PICKER ? 0.86 : [0, 0.7, 0.6, 0.64][count] || 0.68); // round shapes never fill a round shape completely
+    total += p.area;
+  }
+  const unit = Math.sqrt(LOOK.fill * (W * floor() - Math.PI * cornerBlob.rest ** 2) / (Math.PI * (total || 1)));
+  for (const p of projects) {
+    const full = unit * Math.sqrt(p.area);
+    p.target = Math.min(full, Math.min(W, H) * (PICKER ? 0.19 : 0.47)) * carried(p);
+    for (const t of p.children) {
+      t.target = t.weight * unit * (full ? p.target / full : 0) * carried(t);
+      const weights = t.children.map((c, i) => c.leaving || t.leaving ? 0 : isActive(c.data) ? 1.35 : 0.9);
+      const sum = weights.reduce((s, w) => s + w * w, 0) || 1;
+      t.children.forEach((c, i) => { c.target = Math.min(0.27 * t.r, weights[i] * Math.sqrt(0.27 / sum) * t.r); });
+    }
+  }
+}
+
+// Distance from the middle to the edge in one direction, before any squashing.
+function reach(b, angle) {
+  if (b.wobble < 0.01) return b.r;
+  let r = RADIUS;
+  LOOK.waves.forEach((w, k) => { r += b.wobble * w.size * Math.sin(w.bumps * angle + b.phases[k]); });
+  return r * b.r / RADIUS;
+}
+
+// ---- Physics ---------------------------------------------------------------
+
+function* everyNode(list = projects) {
+  for (const n of list) { yield n; yield* everyNode(n.children); }
+}
+function carry(n, dx, dy) { // whatever is inside moves along
+  for (const c of n.children) { if (isHeld(c) || swallowed(c)) continue; c.x += dx; c.y += dy; carry(c, dx, dy); }
+}
+
+// The straight walls around a group, relative to the middle of what holds it.
+// In the archive the floor is higher, which leaves room for the search box.
+const floor = () => PICKER ? H - 84 : H;
+const fieldWalls = (bottom = floor()) => [
+  { nx: -1, ny: 0, c: 0 }, { nx: 1, ny: 0, c: W }, { nx: 0, ny: -1, c: 0 }, { nx: 0, ny: 1, c: bottom },
+];
+
+function stepGroup(group, parent, dt) {
+  const stiff = 150 * LOOK.push, damp = 0.5 * Math.sqrt(stiff);
+  const px = parent?.x || 0, py = parent?.y || 0, walls = parent ? parent.walls : fieldWalls();
+  const set = shared() && !planning && (!parent || parent.level === 0); // these go to the places that were worked out
+  const drift = calm || planning ? 0 : (parent ? parent.r * 0.5 : Math.min(W, H)) * 0.15 * LOOK.drift * (set ? 20 : 1);
+  const settling = group.reduce((most, b) => Math.max(most, isHeld(b) || b.loose || swallowed(b) || b.glide ? 0 : b.lift), 0); // just put down: make room gently
+  for (const b of group) {
+    if (b.corner) { b.mass = 1e9; b.ax = b.ay = 0; continue; }
+    const working = b.level > 0 && ['busy', 'working'].includes(b.data.status) && !calm;
+    b.wobble += ((working ? (b.level === 1 ? 0.35 : 1) : 0) - b.wobble) * (1 - Math.exp(-2 * dt));
+    if (b.wobble > 0.01) b.phases = b.phases.map((p, k) => p + LOOK.waves[k].speed * dt);
+    b.mass = Math.max(1, b.r * b.r);
+    if (!planning) b.heading += (Math.random() - 0.5) * 6 * Math.sqrt(dt);
+    const hx = parent ? px + b.off[0] * parent.r : b.spot[0] * W;
+    const hy = parent ? py + (parent.tiny ? 0 : b.off[1]) * parent.r : b.spot[1] * floor();
+    const pull = b.loose || set ? 60 : b.grip || 2 * LOOK.pull * (b.level ? 2 : 1);
+    b.ax = (hx - b.x) * pull + Math.cos(b.heading) * drift;
+    b.ay = (hy - b.y) * pull + Math.sin(b.heading) * drift;
+    if (b.loose || set) { b.ax -= b.vx * 12; b.ay -= b.vy * 12; }
+  }
+  for (let i = 0; i < group.length && !set; i++) {
+    for (let j = i + 1; j < group.length; j++) {
+      const a = group[i], b = group[j];
+      if (a.loose || b.loose) continue;
+      let dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy);
+      if (dist < 0.01) { dx = Math.cos(a.heading); dy = Math.sin(a.heading); dist = 1; }
+      const space = LOOK.space / (b.level + 1);
+      if (dist > (a.r + b.r) * 1.4 + space) continue;
+      const angle = Math.atan2(dy, dx);
+      const overlap = reach(a, angle) + reach(b, angle + Math.PI) + space - dist;
+      if (overlap <= 0) continue;
+      const nx = dx / dist, ny = dy / dist;
+      const closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+      const force = (1 - Math.max(a.lift, b.lift)) ** 2 * Math.max(0, stiff * overlap + damp * closing) * a.mass * b.mass / (a.mass + b.mass);
+      a.ax -= nx * force / a.mass; a.ay -= ny * force / a.mass;
+      b.ax += nx * force / b.mass; b.ay += ny * force / b.mass;
+    }
+  }
+  for (const b of group) {
+    if (b.corner) continue;
+    const inWall = w => w.c - (w.nx * (b.x - px) + w.ny * (b.y - py));
+    const to = isHeld(b) ? grab : swallowed(b) ? cornerBlob : b.glide ? goal(b) : null;
+    if (to) { // nothing pushes it: it follows the pointer, or sinks into the corner
+      const k = 1 - Math.exp(-(to === grab ? 70 : b.glide ? 5 : 9) * dt), x = b.x, y = b.y;
+      b.x += (to.x - b.x) * k; b.y += (to.y - b.y) * k;
+      if (!parent) { b.x = Math.min(W - b.r * 0.3, Math.max(b.r * 0.3, b.x)); b.y = Math.min(H - b.r * 0.3, Math.max(b.r * 0.3, b.y)); }
+      b.vx = b.vy = 0;
+      carry(b, b.x - x, b.y - y);
+      continue;
+    }
+    if (b.loose) { // pulled out of its project: ignore the walls until it is back inside
+      if (grab?.node !== b && walls.every(w => inWall(w) > b.r * 0.35)) b.loose = false;
+    } else if (!set) {
+      for (const w of walls) {
+        const gap = inWall(w) - reach(b, Math.atan2(w.ny, w.nx));
+        if (gap >= 0) continue;
+        const force = (1 - b.lift) ** 2 * Math.max(0, -gap * (parent ? 120 : 250) + (b.vx * w.nx + b.vy * w.ny) * 6);
+        b.ax -= w.nx * force; b.ay -= w.ny * force;
+      }
+    }
+    const drag = Math.exp(-((parent ? planning ? 16 : 6 : 2.5) + 22 * Math.sqrt(settling)) * dt);
+    b.vx = (b.vx + b.ax * dt) * drag; b.vy = (b.vy + b.ay * dt) * drag;
+    const x = b.x, y = b.y;
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    if (!b.loose) {
+      for (const w of walls) { // the middle never leaves what holds it
+        const over = b.r * 0.3 - inWall(w);
+        if (over <= 0) continue;
+        b.x -= w.nx * over; b.y -= w.ny * over;
+        const out = b.vx * w.nx + b.vy * w.ny;
+        if (out > 0) { b.vx -= w.nx * out; b.vy -= w.ny * out; }
+      }
+    }
+    carry(b, b.x - x, b.y - y);
+  }
+}
+
+function step(dt) {
+  stepGroup([...projects, cornerBlob], null, dt);
+  for (const p of projects) {
+    stepGroup(p.children, p, dt);
+    for (const t of p.children) stepGroup(t.children, t, dt);
+  }
+}
+
+// ---- Shapes ----------------------------------------------------------------
+
+const circles = {};
+function circle(count) {
+  return circles[count] ||= Array.from({ length: count }, (_, i) => [Math.cos(i / count * TAU), Math.sin(i / count * TAU)]);
+}
+const POINTS = [144, 120, 60]; // per level
+const pointsOf = b => circle(planning ? 48 : POINTS[b.level]);
+
+// The outline of a shape: a circle, wobbled, then pressed flat against its neighbours and its walls.
+function outline(b, group, parent) {
+  const planes = [];
+  if (!b.loose) {
+    const px = parent?.x || 0, py = parent?.y || 0;
+    for (const w of parent ? parent.walls : fieldWalls(b.corner ? H : undefined)) {
+      const d = w.c - (w.nx * (b.x - px) + w.ny * (b.y - py));
+      if (d < b.r * 1.3) planes.push({ nx: w.nx, ny: w.ny, d: Math.max(d, b.r * 0.1) + b.lift * b.r, soft: b.r * (parent ? 0.06 : 0.14) });
+    }
+    for (const o of group) {
+      if (o === b || o.loose) continue;
+      const dx = o.x - b.x, dy = o.y - b.y, dist = Math.hypot(dx, dy) || 0.01;
+      if (dist > (b.r + o.r) * 1.5) continue;
+      const angle = Math.atan2(dy, dx), mine = reach(b, angle), theirs = reach(o, angle + Math.PI);
+      const d = dist < mine + theirs ? dist * mine / (mine + theirs) : (dist + mine - theirs) / 2;
+      planes.push({ nx: dx / dist, ny: dy / dist, d: d - (b.level ? 1.5 : 1) + Math.max(b.lift, o.lift) * b.r, soft: b.r * 0.14 });
+    }
+  }
+  const points = pointsOf(b);
+  b.radii = points.map(([c, s], i) => {
+    let r = reach(b, i / points.length * TAU);
+    for (const p of planes) {
+      const facing = c * p.nx + s * p.ny;
+      if (facing < 0.02) continue;
+      const limit = p.d / facing;
+      if (limit > r + p.soft) continue;
+      const h = Math.max(0, p.soft - Math.abs(r - limit)) / p.soft;
+      r = Math.min(r, limit) - h * h * p.soft / 4;
+    }
+    return Math.max(r, 0);
+  });
+}
+
+// The inside of a shape as straight walls, for the shapes it holds.
+function buildWalls(b, margin) {
+  const points = pointsOf(b), jump = points.length / 24;
+  b.walls = Array.from({ length: 24 }, (_, i) => {
+    const at = k => { const j = (k * jump) % points.length; return [points[j][0] * b.radii[j], points[j][1] * b.radii[j]]; };
+    const [ax, ay] = at(i), [bx, by] = at(i + 1), length = Math.hypot(bx - ax, by - ay) || 1;
+    const nx = (by - ay) / length, ny = -(bx - ax) / length;
+    return { nx, ny, c: ax * nx + ay * ny - margin };
+  });
+}
+const topOf = b => b.radii[b.radii.length * 3 / 4], bottomOf = b => b.radii[b.radii.length / 4];
+const nameSize = p => Math.min(15, Math.max(10.5, p.r * 0.075));
+
+function shapes() {
+  const field = [...projects, cornerBlob];
+  outline(cornerBlob, field, null);
+  for (const p of projects) {
+    outline(p, field, null);
+    buildWalls(p, Math.min(10, p.r * 0.06));
+    if (!PICKER) p.walls.push({ nx: 0, ny: -1, c: topOf(p) - nameSize(p) * 2.3 }); // room for the project name
+    for (const t of p.children) {
+      outline(t, p.children, p);
+      buildWalls(t, Math.min(8, t.r * 0.06));
+      // With subagents the upper part is theirs and the title goes below. Without, the title has the whole shape.
+      t.tiny = t.r < (t.share > 0.05 ? 56 : 30); // too small for words
+      t.split = -topOf(t) + (topOf(t) + bottomOf(t)) * (t.tiny && t.share > 0.05 ? 1 : t.share);
+      t.walls.push({ nx: 0, ny: 1, c: t.split });
+      for (const c of t.children) outline(c, t.children, t);
+    }
+  }
+}
+
+// How far a shape stretches left and right at a given height.
+function span(b, y) {
+  const points = circle(POINTS[b.level]);
+  let left = 0, right = 0;
+  points.forEach(([c, s], i) => {
+    const j = (i + 1) % points.length, y1 = s * b.radii[i], y2 = points[j][1] * b.radii[j];
+    if ((y1 > y) === (y2 > y)) return;
+    const x1 = c * b.radii[i], x = x1 + (points[j][0] * b.radii[j] - x1) * (y - y1) / (y2 - y1);
+    left = Math.min(left, x); right = Math.max(right, x);
+  });
+  return [left, right];
+}
+
+// ---- Drawing ---------------------------------------------------------------
+
+function fill(b, depth, colour) {
+  const points = circle(POINTS[b.level]);
+  ctx.beginPath();
+  points.forEach(([c, s], i) => ctx[i ? 'lineTo' : 'moveTo'](b.x + c * b.radii[i] * depth, b.y + s * b.radii[i] * depth));
+  ctx.closePath();
+  ctx.fillStyle = colour;
+  ctx.fill();
+}
+
+function fit(text, width) {
+  if (ctx.measureText(text).width <= width) return text;
+  while (text.length > 1 && ctx.measureText(text + '…').width > width) text = text.slice(0, -1);
+  return text.trimEnd() + '…';
+}
+function wrap(text, width, most) {
+  const lines = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    if (line && ctx.measureText(line + ' ' + word).width > width) { lines.push(line); line = word; } else line = line ? line + ' ' + word : word;
+  }
+  lines.push(line);
+  if (lines.length > most) lines.splice(most - 1, Infinity, lines.slice(most - 1).join(' '));
+  return lines.map(l => fit(l, width));
+}
+
+function drawProject(p) {
+  fill(p, 1, mix(LOOKS.edge, LOOKS.ink, p.hover * 0.045));
+  if (LOOKS.outline) { ctx.strokeStyle = LOOKS.outline; ctx.lineWidth = 1; ctx.stroke(); } // high contrast themes
+  if (p.r < 30 || PICKER) return;
+  const size = nameSize(p), y = -topOf(p) + size * 1.45, [left, right] = span(p, y - size * 0.3);
+  ctx.font = `600 ${size}px ${LOOKS.font}`;
+  ctx.fillStyle = LOOKS.name;
+  ctx.fillText(fit(p.data.name, (right - left) * 0.86), p.x + (left + right) / 2, p.y + y);
+}
+
+// A thread uses tokens when it, or any subagent in it, does.
+const usesTokens = n => n.level === 2 ? n.data.tokens : n.level === 1 && (n.data.tokens || n.data.agents.some(a => a.tokens));
+// Blinking: once a second, between 0 and 1. With reduced motion it is a steady highlight instead.
+const blink = n => n.glow * (calm ? 0.6 : 0.5 - 0.5 * Math.cos(performance.now() / 1000 * TAU));
+function light(b, colour, strength, depth = 1) {
+  if (strength < 0.01) return;
+  ctx.globalAlpha = strength;
+  fill(b, depth, colour);
+  ctx.globalAlpha = 1;
+}
+
+// Dots along the contour: they go round while the thread works, and stand still when it is done, until you have seen it.
+// A subagent has them only while it works.
+const hasDots = t => !PICKER && !t.leaving && (t.level === 2 ? t.data.status === 'working' : ['busy', 'working', 'waiting'].includes(t.data.status) || t.data.unseen);
+function turnDots(t, dt) {
+  const works = ['busy', 'working'].includes(t.data.status);
+  t.dots += ((hasDots(t) ? 1 : 0) - t.dots) * (1 - Math.exp(-6 * dt));
+  t.spin += ((works ? 1 : 0) - t.spin) * (1 - Math.exp(-3 * dt)); // comes to rest gently
+  t.turned = (t.turned + t.spin * dt * (calm ? 0.5 : 2.2)) % 1;
+}
+// Now and then a finished blob shoots a line from one of its dots to another, until you have opened it.
+// When and where follows from the clock and the thread, so every window shows the same one.
+const BEAT = 3.6; // seconds from one to the next
+function chance(text, n) { // a fixed number between 0 and 1
+  let h = 2166136261 ^ Math.round(n * 2);
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ h >>> 15, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909);
+  return ((h ^ h >>> 16) >>> 0) / 4294967296;
+}
+function drawSpark(t, points, length, size) {
+  const clock = Date.now() / 1000 / BEAT + chance(t.id, 0), turn = Math.floor(clock), at = (clock - turn) * BEAT;
+  if (at > 1.3) return;
+  const dot = k => { // where a dot is
+    let left = ((k + t.turned) / t.count % 1) * length;
+    for (let i = 0; ; i = (i + 1) % points.length) {
+      const [x, y] = points[i], [a, b] = points[(i + 1) % points.length], step = Math.hypot(a - x, b - y);
+      if (left <= step) return [x + (a - x) * left / (step || 1), y + (b - y) * left / (step || 1)];
+      left -= step;
+    }
+  };
+  const from = Math.floor(chance(t.id, turn) * t.count), to = (from + Math.round(t.count * (0.3 + 0.4 * chance(t.id, turn + 0.5)))) % t.count;
+  const [ax, ay] = dot(from), [bx, by] = dot(to), ease = k => { k = Math.min(1, Math.max(0, k)); return 1 - (1 - k) ** 3; };
+  const head = ease(at / 0.4), tail = ease((at - 0.22) / 0.5), circleAt = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); };
+  ctx.setLineDash([]);
+  ctx.fillStyle = ctx.strokeStyle;
+  if (at < 0.3) { circleAt(ax, ay, size * (0.5 + 0.9 * Math.sin(at / 0.3 * Math.PI))); ctx.fill(); }
+  if (tail < 1) {
+    ctx.lineWidth = size * 0.75;
+    ctx.beginPath(); ctx.moveTo(ax + (bx - ax) * tail, ay + (by - ay) * tail); ctx.lineTo(ax + (bx - ax) * head, ay + (by - ay) * head); ctx.stroke();
+  }
+  if (at > 0.3) { // it lands
+    const k = Math.min(1, at - 0.3);
+    circleAt(bx, by, size * (0.5 + 0.9 * Math.max(0, 1 - k * 2))); ctx.fill();
+    ctx.globalAlpha *= 1 - k;
+    ctx.lineWidth = size * 0.5;
+    circleAt(bx, by, size * (1 + 5 * ease(k))); ctx.stroke();
+  }
+}
+function drawDots(t, colour) {
+  const small = t.level === 2, size = small ? Math.max(1.4, Math.min(2.2, t.r * 0.1)) : Math.max(1.6, Math.min(3, t.r * 0.035));
+  const depth = small ? 1 - size * 0.5 / t.r : Math.max(0.5, 1 - (size * 1.6 + Math.min(6, t.r * 0.05) * t.border) / t.r); // inside the ring
+  const points = circle(POINTS[t.level]).map(([c, s], i) => [t.x + c * t.radii[i] * depth, t.y + s * t.radii[i] * depth]);
+  const length = points.reduce((sum, [x, y], i) => { const [a, b] = points[(i + 1) % points.length]; return sum + Math.hypot(a - x, b - y); }, 0);
+  const wanted = length / (size * 3.4);
+  if (Math.abs(wanted - t.count) > 1.2) t.count = Math.max(6, Math.round(wanted)); // a whole number, so there is no seam
+  ctx.save();
+  ctx.globalAlpha = t.dots;
+  ctx.strokeStyle = RINGS[colour][4];
+  ctx.lineWidth = size;
+  ctx.lineCap = 'round';
+  ctx.setLineDash([0.01, length / t.count - 0.01]);
+  ctx.lineDashOffset = -t.turned * length / t.count;
+  ctx.beginPath();
+  points.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y));
+  ctx.closePath();
+  ctx.stroke();
+  if (t.data.unseen && !calm && t.dots > 0.5) drawSpark(t, points, length, size);
+  ctx.restore();
+}
+
+// A thick edge in the project's full colour, just inside the shape: you are in this thread now.
+function drawBorder(b, colour) {
+  ctx.save();
+  fill(b, 1, 'transparent');
+  ctx.clip();
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = 2 * Math.min(6, b.r * 0.05) * b.border; // the outer half is clipped away
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawAgent(c, colour) {
+  const ring = RINGS[colour];
+  const body = 1 - c.dots * Math.min(0.3, 4.5 / c.r); // a little smaller while it works, so the dots go round it
+  fill(c, body, mix(ring[2], ring[4], c.hover * 0.3));
+  fill(c, 0.7 * body, mix(ring[3], ring[4], c.hover * 0.3));
+  light(c, LOOKS.flash, blink(c) * 0.85, body);
+  if (c.dots > 0.02 && c.r > 5) drawDots(c, colour);
+  ctx.fillStyle = ring[4];
+  ctx.beginPath(); ctx.arc(c.x, c.y, c.r * 0.34 * body, 0, TAU); ctx.fill();
+}
+
+function ring(b) {
+  fill(b, 1, 'transparent');
+  ctx.strokeStyle = LOOKS.focus;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+}
+
+// On a small blob a dark exclamation mark stands in for the words 'Needs you'.
+function drawBadge(t) {
+  const r = Math.max(6, t.r * 0.2), x = t.x + t.r * 0.5, y = t.y - t.r * 0.5;
+  ctx.fillStyle = LOOKS.badge;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+  ctx.fillStyle = LOOKS.badgeInk;
+  ctx.font = `700 ${r * 1.4}px ${LOOKS.font}`;
+  ctx.fillText('!', x, y + r * 0.08);
+}
+
+// A new chat has a cross to cancel it, at the top right inside its edge.
+function crossOf(t) {
+  const size = Math.max(7, Math.min(10, t.r * 0.16)), i = Math.round(t.radii.length * 7 / 8), away = Math.max(0, t.radii[i] - size * 1.5);
+  return { x: t.x + away * Math.SQRT1_2, y: t.y - away * Math.SQRT1_2, size };
+}
+function drawCross(t) {
+  if (t.r < 14) return;
+  const { x, y, size } = crossOf(t), on = mouse && Math.hypot(mouse.x - x, mouse.y - y) < size * 1.4, colour = t.data.colour;
+  ctx.fillStyle = on ? LOOKS.title[colour] : mix(RINGS[colour][1], RINGS[colour][3], 0.4);
+  ctx.beginPath(); ctx.arc(x, y, size, 0, TAU); ctx.fill();
+  ctx.strokeStyle = on ? RINGS[colour][1] : LOOKS.title[colour];
+  ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+  const k = size * 0.36;
+  ctx.beginPath(); ctx.moveTo(x - k, y - k); ctx.lineTo(x + k, y + k); ctx.moveTo(x + k, y - k); ctx.lineTo(x - k, y + k); ctx.stroke();
+}
+
+// The plus under the pointer, on the empty part of a project: click there for a new chat.
+const plus = { project: null, window: false, on: 0, x: 0, y: 0, r: 16, colour: 0 };
+function placePlus(dt) {
+  const { project, window: wide } = mouse && !grab?.moved && canAdd(under(mouse), mouse) || {};
+  plus.project = project || null;
+  plus.window = !!wide;
+  if (project) Object.assign(plus, { x: mouse.x, y: mouse.y, r: Math.max(11, Math.min(20, project.r * 0.13)), colour: project.data.list[0].colour });
+  if (wide) Object.assign(plus, { x: mouse.x, y: mouse.y, r: 16, colour: null });
+  plus.on += ((project || wide ? 1 : 0) - plus.on) * (1 - Math.exp(-18 * dt));
+}
+function drawPlus() {
+  if (plus.on < 0.03) return;
+  const r = plus.r * (0.5 + 0.5 * plus.on), k = r * 0.42;
+  ctx.globalAlpha = plus.on;
+  const [back, edge, ink] = plus.colour === null ? [LOOKS.corner[0], mix(LOOKS.corner[1], LOOKS.ink, 0.4), readable(LOOKS.ink, LOOKS.corner[0])] : [RINGS[plus.colour][1], RINGS[plus.colour][3], LOOKS.title[plus.colour]];
+  ctx.fillStyle = back;
+  ctx.beginPath(); ctx.arc(plus.x, plus.y, r, 0, TAU); ctx.fill();
+  ctx.strokeStyle = edge; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(plus.x - k, plus.y); ctx.lineTo(plus.x + k, plus.y); ctx.moveTo(plus.x, plus.y - k); ctx.lineTo(plus.x, plus.y + k); ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+function drawThread(t) {
+  const colour = t.data.colour;
+  if (t.data.placeholder) { // an open project without threads: only an outline of one
+    fill(t, 0.97, mix(LOOKS.edge, RINGS[colour][1], 0.35 + t.hover * 0.4));
+    ctx.strokeStyle = RINGS[colour][3];
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (t.data.draft) drawCross(t);
+  } else fill(t, 1, mix(RINGS[colour][1], RINGS[colour][4], t.hover * 0.15));
+  light(t, RINGS[colour][4], blink(t) * 0.35);
+  if (t.border > 0.02) drawBorder(t, RINGS[colour][4]);
+  if (t.dots > 0.02 && t.r > 8) drawDots(t, colour);
+  for (const c of t.children) if (c.r > 2) drawAgent(c, colour);
+  if (t.id === focused) ring(t);
+  if (t.tiny) return t.data.status === 'waiting' ? drawBadge(t) : undefined;
+  // As much as fits: the title first, then the status and the token count.
+  const alone = t.share < 0.05, size = Math.min(PICKER ? 22 : 19, Math.max(10, t.r * (alone ? 0.13 : 0.12))), small = Math.max(10, size * 0.78);
+  const room = bottomOf(t) - t.split, height = room * (alone ? 0.72 : 0.8), middle = t.split + room * (alone ? 0.5 : 0.42);
+  const [left, right] = span(t, middle + room * 0.12), width = (right - left) * (alone ? 0.84 : 0.92);
+  if (!t.width || Math.abs(width - t.width) > t.width * 0.08) t.width = width; // keeps lines from flickering
+  const most = Math.max(1, Math.min(alone ? 3 : 2, Math.floor((height - (height > size * 4.5 ? small * 2.6 : 0)) / (size * 1.2))));
+  ctx.font = `600 ${size}px ${LOOKS.font}`;
+  const key = [t.data.title, Math.round(t.width), size.toFixed(1), most].join('|');
+  if (t.wrapKey !== key) { t.wrapKey = key; t.lines = wrap(t.data.title, t.width, most); }
+  const status = t.data.unseen ? '✓ Done' : STATUS[t.data.status] || ago(t.data.updated);
+  ctx.font = `${small}px ${LOOKS.font}`;
+  const details = (t.data.opening ? [] : t.data.draft ? ['Nothing asked yet'] : t.data.placeholder ? ['Open'] : PICKER ? [t.data.updated ? ago(t.data.updated) : '', t.data.note] : [status, t.data.size && `${short(t.data.size)} tokens`]).filter(d => d && ctx.measureText(d).width <= t.width * 0.95)
+    .slice(0, Math.max(0, Math.floor((height - t.lines.length * size * 1.2) / (small * 1.3) + 0.15)));
+  const x = t.x + (left + right) / 2;
+  let y = t.y + middle - (t.lines.length * size * 1.2 + details.length * small * 1.3) / 2 + size * 0.6;
+  ctx.font = `600 ${size}px ${LOOKS.font}`;
+  ctx.fillStyle = LOOKS.title[colour];
+  for (const line of t.lines) { ctx.fillText(line, x, y); y += size * 1.2; }
+  y += small * 0.65 - size * 0.6 + small * 0.15;
+  ctx.font = `${small}px ${LOOKS.font}`;
+  for (const line of details) {
+    if (line === status && (t.data.status === 'waiting' || t.data.unseen)) { // the two states that ask something of you
+      const wide = ctx.measureText(status).width + small * 1.4;
+      y += small * 0.25;
+      const pill = t.data.unseen ? RINGS[colour][4] : LOOKS.badge;
+      ctx.fillStyle = pill;
+      ctx.beginPath();
+      ctx.roundRect(x - wide / 2, y - small * 0.87, wide, small * 1.7, small);
+      ctx.fill();
+      ctx.fillStyle = t.data.unseen ? readable(LOOKS.ink, pill) : LOOKS.badgeInk;
+      ctx.fillText(status, x, y);
+      y += small * 1.6;
+    } else { ctx.fillStyle = LOOKS.small[colour]; ctx.fillText(line, x, y); y += small * 1.3; }
+  }
+  if (t.data.status === 'waiting' && !details.length) drawBadge(t);
+}
+
+function drawCorner() {
+  const c = cornerBlob, size = Math.max(10.5, c.r * 0.17), y = c.y - (c.r < 50 ? 0 : c.r * 0.2), w = c.r * (c.r < 50 ? 0.28 : 0.2);
+  const [outer, inner] = [0, 1].map(i => mix(mix(LOOKS.corner[i], LOOKS.ink, c.hover * 0.07), LOOKS.cornerOver[i], c.hot));
+  fill(c, 1, outer);
+  fill(c, 0.8, inner);
+  ctx.strokeStyle = ctx.fillStyle = readable(LOOKS.ink, inner);
+  ctx.lineWidth = Math.max(2, c.r * 0.04);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (PICKER) { // a folder
+    ctx.moveTo(c.x - w * 1.1, y + w * 0.8); ctx.lineTo(c.x - w * 1.1, y - w * 0.8); ctx.lineTo(c.x - w * 0.3, y - w * 0.8); ctx.lineTo(c.x, y - w * 0.45);
+    ctx.lineTo(c.x + w * 1.1, y - w * 0.45); ctx.lineTo(c.x + w * 1.1, y + w * 0.8); ctx.closePath();
+  } else { // a box with a lid
+    ctx.rect(c.x - w * 1.15, y - w * 0.9, w * 2.3, w * 0.6);
+    ctx.moveTo(c.x - w, y - w * 0.3); ctx.lineTo(c.x - w, y + w * 0.85); ctx.lineTo(c.x + w, y + w * 0.85); ctx.lineTo(c.x + w, y - w * 0.3);
+    ctx.moveTo(c.x - w * 0.35, y + w * 0.1); ctx.lineTo(c.x + w * 0.35, y + w * 0.1);
+  }
+  ctx.stroke();
+  if (c.r < 50) return; // the icon says enough
+  ctx.font = `600 ${size}px ${LOOKS.font}`;
+  ctx.fillText(PICKER ? 'Open…' : 'Archive', c.x, c.y + c.r * (PICKER ? 0.3 : 0.22));
+  if (PICKER) return;
+  ctx.font = `${size * 0.85}px ${LOOKS.font}`;
+  ctx.fillText(grab?.moved ? 'Drop here' : [...threads.values()].filter(t => t.archived).length, c.x, c.y + c.r * 0.45);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const loose = [];
+  const drawAll = p => {
+    drawProject(p);
+    for (const t of p.children) if (t.loose) loose.push(t); else drawThread(t);
+  };
+  const above = p => isHeld(p) || p.lift > 0.02;
+  for (const p of projects) if (!above(p)) drawAll(p);
+  drawCorner();
+  for (const p of projects) if (above(p)) drawAll(p);
+  loose.forEach(drawThread); // a thread you are moving is on top of everything
+  drawPlus();
+}
+
+// 950, 12k, 182k, 1.2M
+const short = n => n < 1000 ? `${n}` : n < 999500 ? `${Math.round(n / 1000)}k` : `${(n / 1e6).toFixed(1)}M`;
+
+function ago(seconds) {
+  const minutes = Math.max(0, Date.now() / 1000 - seconds) / 60;
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${Math.floor(minutes)} min ago`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} h ago`;
+  const days = Math.floor(minutes / 1440);
+  return days === 1 ? 'yesterday' : days < 30 ? `${days} days ago` : new Date(seconds * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+const STEP = 1 / 120;
+let last = null, owed = 0;
+function frame(now) {
+  const dt = last === null ? 0 : Math.min((now - last) / 1000, 0.05);
+  last = now;
+  setTargets();
+  placeCorner();
+  for (const n of everyNode()) if (n.level === 1) n.share += ((n.children.some(c => !c.leaving) ? 0.56 : 0) - n.share) * (1 - Math.exp(-5 * dt));
+  for (const p of projects) { steer(p); p.children.forEach(steer); }
+  for (const n of everyNode()) n.border += ((n.level === 1 && n.id === current ? 1 : 0) - n.border) * (1 - Math.exp(-14 * dt));
+  for (const n of everyNode()) n.glow += ((usesTokens(n) ? 1 : 0) - n.glow) * (1 - Math.exp(-6 * dt));
+  for (const n of [...everyNode(), cornerBlob]) n.r += ((n.leaving ? 0 : n.target) - n.r) * (1 - Math.exp(-(n.leaving ? (n.data?.draft ? 22 : 9) : 5) * dt));
+  const on = grab ? { thread: grab.node } : mouse ? under(mouse) : {}, lit = on.corner ? cornerBlob : on.agent || on.thread || on.project;
+  for (const n of [...everyNode(), cornerBlob]) {
+    n.hover += ((n === lit ? 1 : 0) - n.hover) * (1 - Math.exp(-14 * dt));
+    n.lift += ((isHeld(n) || n.loose || swallowed(n) || n.glide ? 1 : 0) - n.lift) * (1 - Math.exp(-(n.loose || isHeld(n) || n.glide ? 14 : shared() ? 9 : 4) * dt));
+  }
+  for (const p of projects) for (const t of p.children) { turnDots(t, dt); for (const c of t.children) turnDots(c, dt); }
+  cornerBlob.hot += ((grab?.over || swallowing() ? 1 : 0) - cornerBlob.hot) * (1 - Math.exp(-12 * dt));
+  if (grab) follow();
+  placePlus(dt);
+  const stays = n => !n.leaving || n.r > 2;
+  projects = projects.filter(stays);
+  for (const p of projects) { p.children = p.children.filter(stays); for (const t of p.children) t.children = t.children.filter(stays); }
+  for (owed += dt; owed >= STEP; owed -= STEP) step(STEP);
+  shapes();
+  draw();
+  requestAnimationFrame(frame);
+}
+
+function resize() {
+  hideCard();
+  const box = canvas.getBoundingClientRect(), ratio = devicePixelRatio || 1;
+  const sx = box.width / W, sy = box.height / H;
+  for (const n of everyNode()) { n.x *= sx; n.y *= sy; }
+  W = Math.max(1, box.width); H = Math.max(1, box.height);
+  canvas.width = Math.round(W * ratio); canvas.height = Math.round(H * ratio);
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  if (W < 2 || H < 2) return;
+  if (first) { const data = first; first = null; take(data); stale = false; }
+  else if (loaded) { arrange(); takePlaces(); if (stale) { stale = false; catchUp(); } } // another shape of window
+}
+
+// ---- Mouse and touch -------------------------------------------------------
+
+const pointer = e => {
+  const box = canvas.getBoundingClientRect();
+  return { x: Math.min(W, Math.max(0, e.clientX - box.left)), y: Math.min(H, Math.max(0, e.clientY - box.top)) };
+};
+function holds(b, p) {
+  if (b.leaving || !b.radii) return false;
+  const dx = p.x - b.x, dy = p.y - b.y, turn = (Math.atan2(dy, dx) / TAU + 1) % 1;
+  return Math.hypot(dx, dy) <= b.radii[Math.round(turn * b.radii.length) % b.radii.length];
+}
+// What is under the pointer: { project, thread, agent }, as deep as it goes.
+function under(p) {
+  if (holds(cornerBlob, p)) return { corner: true };
+  const all = projects.flatMap(x => x.children).sort((a, b) => !!b.loose - !!a.loose);
+  const thread = all.find(t => holds(t, p));
+  const cross = thread?.data.draft && crossOf(thread);
+  if (cross && Math.hypot(p.x - cross.x, p.y - cross.y) < cross.size * (justBorn() ? 2.6 : 1.5)) return { project: thread.parent, thread, cancel: true };
+  if (thread) return { project: thread.parent, thread, agent: thread.children.find(c => holds(c, p)) };
+  const project = projects.find(x => holds(x, p));
+  return { project, thread: PICKER ? project?.children[0] : undefined };
+}
+// On the desk, the empty part of a project is where you start a new chat. Its name is for its card.
+// Blobs float a little: as long as the pointer rests, what it shows stays what a click does.
+// Not in the narrow gaps between blobs: you are on your way to one of them there.
+const roomAround = p => circle(8).every(([c, s]) => { const q = { x: p.x + c * 14, y: p.y + s * 14 }; return !holds(cornerBlob, q) && !projects.some(x => holds(x, q)); });
+let press = null;        // where you pressed on the background, while the plus was there
+let windowAt = -1e9;     // when the last new window was opened
+async function newWindow() {
+  if (performance.now() - windowAt < 2000) return; // a double click is one window
+  windowAt = performance.now();
+  hideCard();
+  try { await post('/api/window', {}); } catch (error) { toast(error.message || 'The desk server is not answering.'); }
+}
+function canAdd(at, p) {
+  if (PICKER || view !== 'desk' || pending && !pending.off || justBorn()) return null; // not a second one by accident
+  if (plus.on > 0.4 && plus.project && Math.hypot(p.x - plus.x, p.y - plus.y) < 2 && projects.includes(plus.project) && !plus.project.leaving) return { project: plus.project };
+  if (plus.on > 0.4 && plus.window && Math.hypot(p.x - plus.x, p.y - plus.y) < 2) return { window: true };
+  if (loaded && !at.project && !at.corner && roomAround(p)) return { window: true }; // the background: a new window
+  return at.project && !at.thread && !at.corner && !at.project.leaving && !onName(at.project, p) ? { project: at.project } : null;
+}
+// Keeps the spot you took hold of under the pointer, also while the blob shrinks or grows. Above the corner its middle moves there.
+function follow() {
+  const size = grab.node.r / grab.r * (1 - cornerBlob.hot);
+  grab.x = grab.px + grab.dx * size; grab.y = grab.py + grab.dy * size;
+}
+canvas.addEventListener('pointerdown', e => {
+  if (e.button || e.ctrlKey) return; // control and click is a right click on a Mac
+  const p = pointer(e), at = under(p), { corner, project, thread } = at, target = canAdd(at, p)?.project || !PICKER && thread || project;
+  press = plus.on > 0.4 && canAdd(at, p)?.window ? p : null;
+  if (!PICKER) focused = null;
+  choosing = false;
+  hideCard();
+  if (corner && PICKER) return post('/api/pick-folder', {}).catch(error => toast(error.message));
+  if (corner) return show('archive');
+  if (!target) return;
+  grab = { node: target, r: target.r, px: p.x, py: p.y, startX: p.x, startY: p.y, dx: target.x - p.x, dy: target.y - p.y, x: target.x, y: target.y, moved: false };
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  if (grab?.moved) return;
+  grab = null;
+  hideCard();
+  const { project } = under(pointer(e));
+  if (project && !PICKER) openSettings(project.id);
+});
+canvas.addEventListener('pointermove', e => {
+  const p = mouse = pointer(e);
+  if (!grab) return hover(p);
+  if (!grab.moved && Math.hypot(p.x - grab.startX, p.y - grab.startY) > 6) {
+    grab.moved = true;
+    canvas.style.cursor = 'grabbing';
+    $('toast').hidden = true;
+    if (grab.node.level === 1) grab.node.loose = true;
+  }
+  grab.over = grab.moved && !PICKER && holds(cornerBlob, p);
+  grab.px = p.x; grab.py = p.y;
+  follow();
+});
+canvas.addEventListener('pointerleave', e => {
+  mouse = null;
+  if (!$('card').contains(e.relatedTarget)) hideCard();
+});
+$('card').addEventListener('pointerleave', () => hideCard());
+
+// The card with details. It appears when the pointer rests on a thread,
+// sooner on a project's name, and at once for a small blob.
+let cardFor = null, cardTimer;
+function hideCard() { if (choosing) return; clearTimeout(cardTimer); cardFor = null; $('card').hidden = true; }
+function hover(p) {
+  const at = under(p), { corner, project, thread, agent, cancel } = at, add = canAdd(at, p);
+  canvas.style.cursor = thread || corner || add ? 'pointer' : project ? 'grab' : '';
+  const target = agent || thread || project;
+  if (add || cancel) { // say what a click does
+    const about = add ? add.window ? 'window' : 'add' + add.project.id : 'cancel' + thread.id;
+    const [title, text] = !add ? ['Cancel this chat', 'Closes its tab'] : add.window ? ['New window', 'Click to open one with your recent projects'] : ['New chat', `Click to start one in ${add.project.data.name}`];
+    if (cardFor !== about) { hideCard(); cardFor = about; cardTimer = setTimeout(() => { fillHint(title, text); placeCard(hover.at); }, 450); }
+    hover.at = p;
+    if (!$('card').hidden) placeCard(p);
+    return;
+  }
+  if (!target) return hideCard();
+  const named = target === project && onName(project, p);
+  if (cardFor !== target || named && !$('card').classList.contains('pick') || $('card').hidden && named) {
+    hideCard();
+    cardFor = target;
+    cardTimer = setTimeout(() => { fillCard(target, named); placeCard(hover.at); }, agent ? 0 : named ? 300 : 450); // not while you only pass over a name: the card would be in the way
+  }
+  hover.at = p;
+  if (!$('card').hidden) placeCard(p);
+}
+const onName = (p, at) => at.y < p.y - topOf(p) + nameSize(p) * 2.4;
+function fillHint(title, text) {
+  $('card').classList.remove('pick', 'thread', 'question');
+  $('card-title').hidden = $('card-sub').hidden = false;
+  $('card-title').textContent = title;
+  $('card-sub').textContent = text;
+  $('colours').hidden = $('card-path').hidden = $('card-asked').hidden = $('card-said').hidden = true;
+  $('card').hidden = false;
+}
+function fillCard(n, named = false) {
+  // A thread shows only the last thing you asked. Its name comes with it when the blob is too small to show that.
+  const question = n.level === 1 && !PICKER && !n.data.placeholder && n.data.prompt;
+  $('card').classList.toggle('question', !!question);
+  $('card-title').hidden = !!question && !n.tiny;
+  $('card-sub').hidden = !!question;
+  const pick = named && n.data.list[0].settings; // on a project's name the card stays put, with colours to choose from
+  $('card').classList.toggle('pick', !!pick);
+  $('colours').hidden = !pick;
+  if (pick) showColours(n);
+  $('card').classList.toggle('thread', n.level === 1);
+  if (n.level === 0) { // a project: its name and where it is on disk
+    const count = n.data.list.length;
+    $('card-title').textContent = n.data.name;
+    $('card-sub').textContent = `${n.data.list[0].placeholder ? 'Open, no threads on your desk' : `${count} thread${count === 1 ? '' : 's'}`}${n.data.list[0].settings ? ' · right-click for settings' : ''}`;
+    $('card-path').textContent = [...new Set(n.data.list.map(t => t.cwd))].join('\n');
+    $('card-path').hidden = false;
+    $('card-asked').hidden = true;
+    $('card-said').textContent = n.data.list[0].problem; $('card-said').hidden = !n.data.list[0].problem;
+    $('card').hidden = false;
+    return;
+  }
+  const d = n.data, small = n.level === 2, using = usesTokens(n) && 'using tokens';
+  const asked = small ? '' : d.prompt, said = d.reply;
+  if (d.draft) return fillHint('New chat', `${d.name} · nothing asked yet · click to go to it`);
+  if (d.placeholder) {
+    $('card-title').textContent = d.name;
+    $('card-sub').textContent = 'This project is open. Click to start a chat.';
+    $('card-path').textContent = d.cwd; $('card-path').hidden = false;
+    $('card-asked').hidden = $('card-said').hidden = true;
+    $('card').hidden = false;
+    return;
+  }
+  $('card-title').textContent = d.title;
+  if (question) {
+    $('card-asked').textContent = question;
+    $('card-asked').hidden = false;
+    $('card-path').hidden = $('card-said').hidden = true;
+    $('card').hidden = false;
+    return;
+  }
+  $('card-sub').textContent = [small ? 'Subagent' : PICKER ? d.note : d.name, d.unseen ? 'Done, not seen yet' : STATUS[d.status], using, (small || d.updated) && ago(small ? d.when : d.updated), d.size && `${short(d.size)} tokens`].filter(Boolean).join(' · ');
+  $('card-path').textContent = small ? '' : d.cwd; $('card-path').hidden = small;
+  $('card-asked').textContent = `You: ${asked}`; $('card-asked').hidden = !asked;
+  $('card-said').textContent = small ? said : `Claude: ${said}`; $('card-said').hidden = !said;
+  $('card').hidden = false;
+}
+function placeCard(p) {
+  const box = $('card').getBoundingClientRect();
+  if ($('card').classList.contains('pick')) { // right below the name, without a gap, so the pointer can move onto it
+    const b = cardFor, x = b.x - box.width / 2, y = b.y - topOf(b) + nameSize(b) * 1.95;
+    $('card').style.transform = `translate(${Math.max(8, Math.min(W - box.width - 8, x))}px, ${Math.max(0, Math.min(H - box.height - 8, y))}px)`;
+    return;
+  }
+  const x = Math.max(8, p.x + 18 + box.width > W - 8 ? p.x - box.width - 14 : p.x + 18);
+  let y = Math.max(8, Math.min(H - box.height - 8, p.y + 18));
+  // No room beside the pointer: then above or below it, so it never covers the plus or what you point at.
+  if (x < p.x + 20 && x + box.width > p.x - 20 && y < p.y + 22 && y + box.height > p.y - 22) y = p.y + 22 + box.height < H - 8 ? p.y + 22 : Math.max(0, p.y - 22 - box.height);
+  $('card').style.transform = `translate(${x}px, ${y}px)`;
+}
+
+// Switch between the desk and the archive.
+function show(next) {
+  view = next;
+  projects = [];
+  archiveHomes = {};
+  focused = null;
+  hideCard();
+  $('toast').hidden = true;
+  $('seek').value = listed = '';
+  unfolded.clear();
+  $('archive').hidden = view === 'desk';
+  canvas.style.visibility = view === 'desk' ? '' : 'hidden'; // keeps its size
+  $('said').textContent = view === 'desk' ? 'Desk' : 'Archive';
+  canvas.style.cursor = '';
+  sync();
+  if (view === 'archive') { $('rows').scrollTop = 0; $('seek').focus(); }
+}
+$('find').oninput = () => { archiveHomes = {}; focused = null; hideCard(); sync(); }; // the picker chooses the first match
+
+function release(e, cancelled) {
+  if (!grab) return;
+  const { node: n, moved, x, y } = grab;
+  const real = (n.level === 1 ? [n.data] : n.data.list).some(t => !t.placeholder), draft = n.level === 1 && n.data.draft;
+  const dropped = !PICKER && (real || draft) && moved && !cancelled && holds(cornerBlob, pointer(e));
+  grab = null;
+  canvas.style.cursor = '';
+  if (cancelled) return;
+  if (dropped && draft) { n.into = true; return cancelChat(n.id); }
+  if (dropped) { n.into = true; return setArchived(n.level === 1 ? [n.id] : n.data.list.map(t => t.id), view === 'desk'); }
+  if (!moved) {
+    const p = pointer(e), at = under(p);
+    if (draft && at.cancel) cancelChat(n.id);
+    else if (draft && n.id === pending?.id) return; // its tab is on its way
+    else if (n.level === 1 && n.data.placeholder && !draft) newChat(n.parent, p);
+    else if (n.level === 1) openThread(n.id); else if (n.level === 0 && canAdd(at, p)?.project === n) newChat(n, p); else if (PICKER) openThread(n.children[0].id);
+    return;
+  }
+  if (n.level === 0) { // a project stays where you put it
+    spots()[n.id] = [Math.min(1, Math.max(0, x / W)), Math.min(1, Math.max(0, y / floor()))];
+    if (view === 'desk') {
+      asked++;
+      shape = Math.round(W / H * 1000) / 1000;
+      arrange(onField, n.id);
+      saveHomes(onField.map(p => p.id), shape);
+    } else arrange();
+    takePlaces();
+  } else if (holds(n.parent, { x, y })) { // moved to another spot inside its project
+    n.off = [(x - n.parent.x) / n.parent.r, (y - n.parent.y) / n.parent.r];
+    if (view === 'desk' && !n.data.placeholder) { asked++; n.off = n.data.spot = picked(n.off); sync(); keepPlaces([[n.id, n.off]]); } // the same in every window
+  }
+}
+canvas.addEventListener('pointerup', e => {
+  const p = pointer(e), from = press;
+  press = null;
+  if (from && !grab && Math.hypot(p.x - from.x, p.y - from.y) < 6) return newWindow();
+  release(e, false);
+});
+canvas.addEventListener('pointercancel', e => release(e, true));
+
+// ---- Keyboard --------------------------------------------------------------
+
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (pending && !pending.off) return cancelChat(pending.id);
+    if (view === 'archive') { if ($('seek').value) { $('seek').value = ''; $('seek').oninput(); } else { show('desk'); canvas.focus({ preventScroll: true }); } return; }
+    if ($('find').value) { $('find').value = ''; $('find').oninput(); }
+    if (!PICKER) focused = null;
+    return hideCard();
+  }
+  // In the picker the keys also work from the search field, where you start. With a modifier they still move the text cursor.
+  const typing = PICKER && document.activeElement === $('find');
+  if (document.activeElement !== canvas && !typing) return;
+  if (typing && (e.isComposing || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey)) return;
+  const all = projects.flatMap(p => p.children).filter(t => !t.leaving), now = all.find(t => t.id === focused);
+  const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (way && all.length) {
+    e.preventDefault();
+    // The nearest thread in that direction, counting sideways distance double.
+    const cost = t => { const dx = t.x - now.x, dy = t.y - now.y, ahead = dx * way[0] + dy * way[1]; return ahead > 1 ? ahead + 2 * Math.abs(dx * way[1] + dy * way[0]) : Infinity; };
+    const next = now ? all.reduce((a, b) => cost(b) < cost(a) ? b : a) : all.find(t => t.id === current) || all[0];
+    if (now && cost(next) === Infinity) return;
+    focused = next.id;
+    hideCard();
+    fillCard(next);
+    placeCard(next);
+    $('said').textContent = `${next.data.title}, ${next.data.name}, ${STATUS[next.data.status] || ago(next.data.updated)}`;
+  } else if (now && e.key === 'Enter') { if (now.data.placeholder && !now.data.draft) newChat(now.parent); else if (now.id !== pending?.id) openThread(now.id); }
+  else if (PICKER) return;
+  else if (now && e.key === 's' && !e.metaKey && !e.ctrlKey) openSettings(now.data.project);
+  else if (e.key === 'n' && !e.metaKey && !e.ctrlKey && (now || all.find(t => t.id === current))) newChat((now || all.find(t => t.id === current)).parent);
+  else if (now?.data.draft && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); cancelChat(now.id); }
+  else if (now && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); hideCard(); setArchived([now.id], view === 'desk'); }
+});
+
+resize();
+new ResizeObserver(resize).observe(canvas);
+requestAnimationFrame(frame);
+load();
+let checking = false;
+async function refresh() {
+  if (document.hidden || grab || checking) return;
+  checking = true;
+  await load();
+  checking = false;
+}
+setInterval(refresh, PICKER ? 10000 : 1000);
+if (PICKER) {
+  $('find').hidden = false;
+  $('find').placeholder = 'Search recent projects';
+  $('find').setAttribute('aria-label', 'Search recent projects');
+  canvas.setAttribute('aria-label', 'Your recent projects');
+  $('keys').textContent = 'Type to search. Arrow keys move between projects. Enter opens one.';
+  $('find').setAttribute('aria-describedby', 'keys');
+  const start = () => { if (document.activeElement === document.body) $('find').focus(); };
+  start();
+  addEventListener('focus', start); // also when you come back to this tab
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) stale = true; else refresh(); });
+</script>
+</body>
+</html>

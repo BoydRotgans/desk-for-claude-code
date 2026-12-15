@@ -1,0 +1,52 @@
+{
+  "name": "desk-for-claude-code",
+  "displayName": "Desk for Claude Code",
+  "description": "Your Claude Code threads as soft blobs, grouped by project. Not affiliated with Anthropic.",
+  "version": "0.15.1",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/BoydRotgans/desk-for-claude-code.git" },
+  "homepage": "https://github.com/BoydRotgans/desk-for-claude-code#readme",
+  "bugs": { "url": "https://github.com/BoydRotgans/desk-for-claude-code/issues" },
+  "icon": "icon.png",
+  "galleryBanner": { "color": "#1b1d22", "theme": "dark" },
+  "keywords": ["claude", "claude code", "threads", "sessions", "agents", "dashboard"],
+  "publisher": "YOUR-PUBLISHER-ID",
+  "engines": { "vscode": "^1.94.0" },
+  "categories": ["Other"],
+  "extensionKind": ["ui"],
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "views": {
+      "explorer": [
+        { "type": "webview", "id": "claudeDesk.view", "name": "Desk", "icon": "icon.svg", "initialSize": 2 }
+      ]
+    },
+    "commands": [
+      { "command": "claudeDesk.show", "title": "Show", "category": "Desk for Claude Code" },
+      { "command": "claudeDesk.next", "title": "Go to the Next Thread That Needs You or Is Done", "category": "Desk for Claude Code" },
+      { "command": "claudeDesk.recent", "title": "Recent Projects", "category": "Desk for Claude Code" },
+      { "command": "claudeDesk.openTab", "title": "Open in a Tab", "category": "Desk for Claude Code", "icon": "$(screen-full)" },
+      { "command": "claudeDesk.projectSettings", "title": "Settings of This Project", "category": "Desk for Claude Code" }
+    ],
+    "jsonValidation": [
+      { "fileMatch": ".claude-desk.json", "url": "./settings.schema.json" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "claudeDesk.openTab", "when": "view == claudeDesk.view", "group": "navigation" }
+      ]
+    },
+    "configuration": {
+      "title": "Desk for Claude Code",
+      "properties": {
+        "claudeDesk.port": { "type": "number", "default": 8124, "description": "Port of the local desk server. Only this computer can reach it." },
+        "claudeDesk.recentInEmptyWindow": { "type": "boolean", "default": true, "description": "Show your recent projects when a window opens without a project." },
+        "claudeDesk.archiveOnTabClose": { "type": "boolean", "default": true, "description": "Archive a thread when you close its Claude tab, and put it back when you open that tab again." },
+        "claudeDesk.statusBar": { "type": "boolean", "default": true, "description": "Show in the status bar how many threads need you or are done." },
+        "claudeDesk.closeTabOnArchive": { "type": "boolean", "default": true, "description": "Close the Claude tab of a thread when you archive it on the desk. While it is still working, the tab stays open until it is done." },
+        "claudeDesk.archiveOnClose": { "type": "boolean", "default": true, "description": "Archive a project's threads when you close its window, and put them back when you open the project again." }
+      }
+    }
+  }
+}

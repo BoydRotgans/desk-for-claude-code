@@ -1,0 +1,8 @@
+# built by desk-vscode/build.py
+desk-vscode/dist/
+*.vsix
+# the desk's own settings and state for this folder, made while you work on it
+.claude-desk.json
+desk-state.json
+__pycache__/
+.DS_Store

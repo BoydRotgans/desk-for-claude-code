@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.15.1
+
+- First release in the VS Code Marketplace and Open VSX, as Desk for Claude Code.
+
+## 0.15.0
+
+- The archive is a list of projects, the latest on top, with search. A project opens its window and is on the desk at once.
+- A new chat stays where you clicked for it, and the others keep their places, in every window.
+- "Done" stays on a thread until you open its tab, and the status bar counts what needs you or is done.
+- Hovering a thread shows the last question you asked.
+- A plus on the background opens a new VS Code window.
