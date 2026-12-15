@@ -43,7 +43,7 @@ function request(route, body) {
 const PYTHONS = {
   darwin: [['python3'], ['/usr/bin/python3'], ['/opt/homebrew/bin/python3'], ['/usr/local/bin/python3']],
   linux: [['python3'], ['/usr/bin/python3'], ['/usr/local/bin/python3']],
-  win32: [['py', ['-3']], ['python'], ['python3']],
+  win32: [['pyw', ['-3']], ['pythonw'], ['py', ['-3']], ['python']], // pythonw runs without a console window
 }[process.platform] || [['python3']];
 
 async function startServer(folder) {

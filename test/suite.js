@@ -15,7 +15,7 @@ function screenshot(file) {
     darwin: ['screencapture', ['-x', file]],
     linux: ['import', ['-window', 'root', file]],
   }[process.platform];
-  return new Promise(done => execFile(program, args, () => done()));
+  return new Promise(done => execFile(program, args, { timeout: 20000 }, () => done())); // a screenshot may need a permission nobody can give here
 }
 
 exports.run = async () => {
@@ -38,6 +38,11 @@ exports.run = async () => {
     out.serverAfter = server;
     check('its own desk server runs', server?.version === mine);
     check('the old server was stopped', !alive(context.oldPid));
+    if (process.platform === 'win32') { // the server must not show a console window
+      const name = await new Promise(done => execFile('powershell.exe', ['-NoProfile', '-Command', `(Get-Process -Id ${server?.pid}).ProcessName`], (p, o) => done((o || '').trim())));
+      out.serverProcess = name;
+      check('the server runs without a console window', /^pythonw$/i.test(name));
+    }
 
     // A Claude session that is at work: a process this window started, with a session file, as Claude Code leaves it.
     sleeper = process.platform === 'win32' ? spawn('cmd.exe', ['/c', 'ping -n 120 127.0.0.1 >NUL'], { windowsHide: true }) : spawn('sleep', ['120']);
