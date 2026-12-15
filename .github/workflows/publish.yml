@@ -1,0 +1,56 @@
+name: Publish
+
+# Puts the extension in the VS Code Marketplace and Open VSX when you publish a release on GitHub, tagged v<version>.
+# The Marketplace trusts this workflow through Trusted Publishing, so it needs no token.
+# Open VSX takes its token from the OVSX_PAT secret of this repo.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write  # to attach the .vsix files to the release
+  id-token: write  # for Marketplace Trusted Publishing
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check the publisher and the version
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(node -p "require('./desk-vscode/package.json').version")
+          publisher=$(node -p "require('./desk-vscode/package.json').publisher")
+          if [ "$publisher" = "YOUR-PUBLISHER-ID" ]; then echo "::error::Put your publisher id in desk-vscode/package.json first."; exit 1; fi
+          if [ "$EVENT" = "release" ] && [ "$TAG" != "v$version" ]; then echo "::error::The release is tagged $TAG, but package.json says $version: tag it v$version."; exit 1; fi
+          echo "PUBLISHER=$publisher" >> "$GITHUB_ENV"
+
+      - name: Pack, one .vsix per Mac
+        run: python3 desk-vscode/build.py
+
+      - name: Publish to the VS Code Marketplace
+        run: npx -y @vscode/vsce@4 publish --oidc --packagePath desk-vscode/dist/*.vsix
+
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          npx -y ovsx@1 create-namespace "$PUBLISHER" -p "$OVSX_PAT" || true  # only needed the first time
+          npx -y ovsx@1 publish --packagePath desk-vscode/dist/*.vsix -p "$OVSX_PAT"
+
+      - name: Attach the .vsix files to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" desk-vscode/dist/*.vsix --clobber

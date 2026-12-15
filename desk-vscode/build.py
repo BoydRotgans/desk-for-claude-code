@@ -4,11 +4,10 @@
     python3 desk-vscode/build.py              packs dist/*.vsix, one per Mac (Apple silicon and Intel)
     code --install-extension desk-vscode/dist/desk-for-claude-code-darwin-arm64-<version>.vsix
 
-    python3 desk-vscode/build.py publish      packs, then publishes to both stores
-
-Publishing needs two tokens in the environment: VSCE_PAT for the VS Code Marketplace and OVSX_PAT for Open VSX.
+Publishing happens on GitHub: publish a release tagged v<version>, and .github/workflows/publish.yml
+packs it with this script and puts it in both stores.
 """
-import json, os, shutil, subprocess, sys
+import json, os, shutil, subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -23,13 +22,6 @@ version = about["version"]
 with open(os.path.join(ROOT, "desk.py")) as f:
     if f'VERSION = "{version}"' not in f.read():
         raise SystemExit("Give desk.py and package.json the same version first.")
-publishing = sys.argv[1:] == ["publish"]
-if publishing:
-    if about["publisher"] == "YOUR-PUBLISHER-ID":
-        raise SystemExit('Put your publisher id in package.json first, as "publisher".')
-    missing = [name for name in ("VSCE_PAT", "OVSX_PAT") if not os.environ.get(name)]
-    if missing:
-        raise SystemExit("Set " + " and ".join(missing) + " first.")
 
 # Everything the extension needs, in one folder: the plugin's own files, and the page, the server, the license and the README from the repo.
 shutil.rmtree(DIST, ignore_errors=True)
@@ -46,8 +38,3 @@ for target in TARGETS:
 shutil.rmtree(STAGE)
 print("Built", *packs, sep="\n  ")
 
-if publishing:
-    for pack in packs:
-        subprocess.run(["npx", "-y", "@vscode/vsce@4", "publish", "--packagePath", pack, "--no-dependencies"], check=True)
-        subprocess.run(["npx", "-y", "ovsx@1", "publish", pack], check=True)
-    print(f"Published {about['publisher']}.{about['name']} {version} to the VS Code Marketplace and Open VSX.")
