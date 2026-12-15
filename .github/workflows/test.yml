@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: npm install --prefix test --no-save --no-package-lock @vscode/test-electron@2
+      - run: npm install --prefix test --no-save --no-package-lock @vscode/test-electron@3
       - name: Run (Linux)
         if: runner.os == 'Linux'
         run: |

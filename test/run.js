@@ -1,6 +1,6 @@
 // Runs the extension in a real VS Code on this computer, with a made-up thread in a made-up home folder.
 //
-//     npm install --prefix test @vscode/test-electron@2
+//     npm install --prefix test @vscode/test-electron@3
 //     node test/run.js                 (on Linux: xvfb-run -a node test/run.js)
 //
 // The checks run inside VS Code (suite.js). Results and a screenshot land in test/out; a failed check fails the run.
@@ -42,7 +42,7 @@ async function main() {
   const env = { ...process.env, HOME: home, USERPROFILE: home };
   const old = path.join(base, 'old');
   fs.mkdirSync(old);
-  fs.writeFileSync(path.join(old, 'desk.py'), fs.readFileSync(path.join(ext, 'desk.py'), 'utf8').replace(/^VERSION = ".*"$/m, 'VERSION = "0.0.1"'));
+  fs.writeFileSync(path.join(old, 'desk.py'), fs.readFileSync(path.join(ext, 'desk.py'), 'utf8').replace(/^VERSION = "[^"]*"/m, 'VERSION = "0.0.1"'));
   fs.copyFileSync(path.join(ext, 'desk.html'), path.join(old, 'desk.html'));
   const server = spawn(process.platform === 'win32' ? 'python' : 'python3', ['-B', path.join(old, 'desk.py'), '--port', '8124'], { env, stdio: 'ignore', detached: true });
   server.unref();
