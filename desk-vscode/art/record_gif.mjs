@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Records the demo GIF: clicks through the live demo window in headless Chrome as a person would, and keeps every frame.
+// Records the demo: clicks through the live demo window in headless Chrome as a person would, and keeps every frame.
 //
-//   node record_gif.mjs <folder with page.html, desk.html and recent.html> <out.gif>
+//   node record_gif.mjs <folder with page.html, desk.html and recent.html> <out.gif | out.mp4>
 //
-// Run it through make_shots.py gif, which writes those pages. Needs Google Chrome and ffmpeg.
+// Run it through make_shots.py gif (or mp4), which writes those pages. Needs Google Chrome and ffmpeg.
+// The GIF is for the README; the MP4 is sharper and smaller, for posts: full colour, 1920 wide, 30 frames a second.
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -129,12 +130,20 @@ await wait(300);
 ws.close();
 chrome.kill();
 
-// ---- The GIF -------------------------------------------------------------------------------------------------------
+// ---- The GIF or the video ------------------------------------------------------------------------------------------
 
-const list = frames.map((f, i) => `file '${f.file}'\nduration ${Math.max(0.001, (frames[i + 1]?.at ?? f.at + 1 / FPS) - f.at).toFixed(4)}`);
+const video = out.endsWith('.mp4'), HOLD = video ? 1.2 : 0; // the video rests on the last frame a moment, then fades, so its loop is calm
+const list = frames.map((f, i) => `file '${f.file}'\nduration ${Math.max(0.001, (frames[i + 1]?.at ?? f.at + 1 / FPS + HOLD) - f.at).toFixed(4)}`);
 fs.writeFileSync(path.join(folder, 'frames.txt'), list.join('\n') + `\nfile '${frames.at(-1).file}'\n`);
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(folder, 'frames.txt'),
-  '-vf', `fps=${FPS},scale=${W}:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff:max_colors=192[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`,
-  '-loop', '0', out]);
 const seconds = frames.at(-1).at - frames[0].at;
+if (video) {
+  const length = seconds + 1 / FPS + HOLD;
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(folder, 'frames.txt'),
+    '-vf', `fps=30,scale=1920:-2:flags=lanczos,fade=t=in:st=0:d=0.4,fade=t=out:st=${(length - 0.6).toFixed(2)}:d=0.6,format=yuv420p`,
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-tune', 'animation', '-profile:v', 'high', '-movflags', '+faststart', '-an', out]);
+} else {
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(folder, 'frames.txt'),
+    '-vf', `fps=${FPS},scale=${W}:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff:max_colors=192[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`,
+    '-loop', '0', out]);
+}
 console.log(`Wrote ${out}: ${frames.length} frames over ${seconds.toFixed(1)} s, ${(fs.statSync(out).size / 1e6).toFixed(1)} MB`);

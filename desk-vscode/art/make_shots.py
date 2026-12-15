@@ -356,8 +356,8 @@ def window_desk_data():
     return data
 
 
-def record_gif():
-    """Clicks through the live demo window in headless Chrome (see record_gif.mjs) and makes images/demo.gif of it."""
+def record_gif(result="demo.gif"):
+    """Clicks through the live demo window in headless Chrome (see record_gif.mjs) and makes images/demo.gif (or demo.mp4) of it."""
     with tempfile.TemporaryDirectory() as folder:
         files = {"page.html": vscode_page(live=True),
                  "desk.html": page(window_desk_data(), THEME["sideBar-background"], False, live=True),
@@ -365,13 +365,13 @@ def record_gif():
         for name, text in files.items():
             with open(os.path.join(folder, name), "w") as f:
                 f.write(text)
-        subprocess.run(["node", os.path.join(HERE, "record_gif.mjs"), folder, os.path.join(OUT, "demo.gif")], check=True)
+        subprocess.run(["node", os.path.join(HERE, "record_gif.mjs"), folder, os.path.join(OUT, result)], check=True)
 
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    if sys.argv[1:] == ["gif"]:
-        record_gif()
+    if sys.argv[1:] in (["gif"], ["mp4"]):
+        record_gif("demo." + sys.argv[1])
         sys.exit()
     shoot(vscode_page(), "vscode.png", 1600, 1000, {"desk.html": page(window_desk_data(), THEME["sideBar-background"], False)})
     shoot(page(desk_data(), THEME["sideBar-background"], False), "desk.png")
