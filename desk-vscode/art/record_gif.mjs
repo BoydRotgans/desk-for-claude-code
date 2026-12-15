@@ -80,11 +80,38 @@ const onDesk = async what => {
       }
       return { x: box.left + best.x, y: box.top + best.y };
     }
+    if (what.startsWith('project:')) { // on its name, where you take hold of a project
+      const p = projects.find(p => p.id === what.slice(8) || p.data?.name === what.slice(8));
+      return { x: box.left + p.x, y: box.top + p.y - p.r * 0.8 };
+    }
+    if (what.startsWith('spot:')) { const [x, y] = what.slice(5).split(',').map(Number); return { x: box.left + x * W, y: box.top + y * H }; }
     const n = projects.flatMap(p => p.children).find(n => n.data.title === what);
     return { x: box.left + n.x, y: box.top + n.y };
   })()`, deskContext);
   return { x: deskBox.x + p.x, y: deskBox.y + p.y };
 };
+// The box around some projects, in the window.
+const around = async names => {
+  const b = await evaluate(`(() => {
+    const box = canvas.getBoundingClientRect(), names = ${JSON.stringify(names)};
+    const ps = projects.filter(p => names.some(n => p.id === n || p.data?.name === n));
+    return { left: box.left + Math.min(...ps.map(p => p.x - p.r)), right: box.left + Math.max(...ps.map(p => p.x + p.r)),
+             top: box.top + Math.min(...ps.map(p => p.y - p.r)), bottom: box.top + Math.max(...ps.map(p => p.y + p.r)) };
+  })()`, deskContext);
+  return { left: deskBox.x + b.left, right: deskBox.x + b.right, top: deskBox.y + b.top, bottom: deskBox.y + b.bottom };
+};
+// A camera move: the page itself is scaled, so text stays sharp. The box ends up in the middle of the window.
+async function zoomTo(box, ms) {
+  let scale = 1, ox = 0, oy = 0;
+  if (box) {
+    scale = Math.min(W * 0.94 / (box.right - box.left), H * 0.9 / (box.bottom - box.top));
+    const cx = (box.left + box.right) / 2, cy = (box.top + box.bottom) / 2; // origin o, so that o + scale * (c - o) is the middle
+    ox = (W / 2 - scale * cx) / (1 - scale); oy = (H / 2 - scale * cy) / (1 - scale);
+    await evaluate(`document.documentElement.style.transformOrigin = '${ox}px ${oy}px'`);
+  }
+  await evaluate(`(() => { const s = document.documentElement.style; s.transition = 'transform ${ms}ms cubic-bezier(.65,0,.35,1)'; s.transform = 'scale(${scale})'; })()`);
+  await wait(ms);
+}
 const onPage = async selector => evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
 
 // ---- A pointer you can see -----------------------------------------------------------------------------------------
@@ -109,13 +136,23 @@ async function click() { await press(); await wait(90); await release(); }
 
 await evaluate(`moveCursor(${mx}, ${my})`);
 await send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
-await wait(2800);                                                   // the dots run around the threads at work
+await wait(1800);                                                   // the dots run around the threads at work
+
+const closer = await around(['Tidepool', 'Larkspur API']);           // a closer look: who is at work, who needs you, and the tokens
+await moveTo({ x: W * 0.9, y: H * 0.85 }, 500);                      // the pointer out of the way
+await zoomTo(closer, 1100); await wait(3000);
+await zoomTo(null, 1000); await wait(300);
 
 await moveTo(await onPage('.tab[data-id="demo-tidepool-1"]'), 900); // switch tabs: the ring on the desk follows
 await wait(150); await click(); await wait(1900);
 
 await moveTo(await onDesk('Radar map zoom feels slow'), 1000);      // click a thread that is done: its tab opens, and Done goes
 await wait(700); await click(); await wait(1900);
+
+await moveTo(await onDesk('project:Fernway'), 1000);                 // move a project: the others make room
+await wait(300); await press();
+await moveTo(await onDesk('spot:0.8,0.56'), 1500);
+await wait(250); await release(); await wait(2200);
 
 await moveTo(await onDesk('Release notes for 2.4'), 900);           // drag a thread into the archive
 await wait(250); await press();
@@ -132,14 +169,13 @@ chrome.kill();
 
 // ---- The GIF or the video ------------------------------------------------------------------------------------------
 
-const video = out.endsWith('.mp4'), HOLD = video ? 1.2 : 0; // the video rests on the last frame a moment, then fades, so its loop is calm
+const video = out.endsWith('.mp4'), HOLD = video ? 1.2 : 0; // the video rests on the last frame a moment before it starts again
 const list = frames.map((f, i) => `file '${f.file}'\nduration ${Math.max(0.001, (frames[i + 1]?.at ?? f.at + 1 / FPS + HOLD) - f.at).toFixed(4)}`);
 fs.writeFileSync(path.join(folder, 'frames.txt'), list.join('\n') + `\nfile '${frames.at(-1).file}'\n`);
 const seconds = frames.at(-1).at - frames[0].at;
 if (video) {
-  const length = seconds + 1 / FPS + HOLD;
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(folder, 'frames.txt'),
-    '-vf', `fps=30,scale=1920:-2:flags=lanczos,fade=t=in:st=0:d=0.4,fade=t=out:st=${(length - 0.6).toFixed(2)}:d=0.6,format=yuv420p`,
+    '-vf', 'fps=30,scale=1920:-2:flags=lanczos,format=yuv420p',
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-tune', 'animation', '-profile:v', 'high', '-movflags', '+faststart', '-an', out]);
 } else {
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(folder, 'frames.txt'),

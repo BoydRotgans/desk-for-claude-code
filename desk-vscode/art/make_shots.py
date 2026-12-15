@@ -111,6 +111,11 @@ window.fetch = async (route, options = {}) => {
   if (route === '/api/archive') DEMO.threads.forEach(t => { if (body.ids.includes(t.id)) t.archived = body.archived; });
   if (route === '/api/open') { look(body.id); tell({ open: body.id }); }
   if (route === '/api/window') tell({ newWindow: true });
+  if (route === '/api/homes') { // as desk.py keeps them: where projects are, and places you picked for threads
+    Object.assign(DEMO.projects, body.homes || {});
+    for (const [id, spot] of Object.entries(body.spots || {})) { const t = DEMO.threads.find(t => t.id === id); if (t && (!t.spot || spot[2])) t.spot = spot; }
+    if (body.shape) DEMO.shape = body.shape;
+  }
   if (route === '/api/threads') report();
   return { ok: true, status: 200, json: async () => route === '/api/threads' ? JSON.parse(JSON.stringify(DEMO)) : { ok: true, tabs: [] } };
 };
