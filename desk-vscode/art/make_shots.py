@@ -108,7 +108,10 @@ function report() { // what the status bar shows: the chat you are in does not c
 function look(id) { DEMO.thread = id; const t = DEMO.threads.find(t => t.id === id); if (t) t.unseen = false; }
 window.fetch = async (route, options = {}) => {
   const body = options.body ? JSON.parse(options.body) : {};
-  if (route === '/api/archive') DEMO.threads.forEach(t => { if (body.ids.includes(t.id)) t.archived = body.archived; });
+  if (route === '/api/archive') {
+    DEMO.threads.forEach(t => { if (body.ids.includes(t.id)) t.archived = body.archived; });
+    if (body.archived) tell({ closeTabs: body.ids }); // as the plugin does: an archived thread's Claude tab closes
+  }
   if (route === '/api/open') { look(body.id); tell({ open: body.id }); }
   if (route === '/api/window') tell({ newWindow: true });
   if (route === '/api/homes') { // as desk.py keeps them: where projects are, and places you picked for threads
@@ -124,7 +127,7 @@ addEventListener('message', ({ data }) => { if (data.thread) { look(data.thread)
 
 
 def page(data, background, picker, then="", live=False):
-    with open(os.path.join(ROOT, "desk.html")) as f:
+    with open(os.environ.get("DESK_HTML") or os.path.join(ROOT, "desk.html"), encoding="utf-8") as f:  # DESK_HTML: record another copy
         html = f.read()
     colours = "".join(f"--vscode-{name}: {value}; " for name, value in THEME.items())
     style = f"  :root {{ {colours}--desk-background: {background}; }}\n  body {{ padding: 0 !important; }}\n"
@@ -171,7 +174,7 @@ TREE = [  # (depth, name, folder?, open?, git colour)
 ]
 
 
-CHATS = {  # the chats of the three tabs: id: (title, what it shows)
+CHATS = {  # the chats of the open tabs: id: (title, what it shows)
     "demo-tidepool-0": ("Offline cache for forecasts", """
       <div class="you">Can you cache the last forecast so the app works offline?</div>
       <div class="step"><i></i><span><b>Read</b> <code>src/forecast/fetch.ts</code></span></div>
@@ -203,6 +206,11 @@ CHATS = {  # the chats of the three tabs: id: (title, what it shows)
       <div class="step"><i></i><span><b>Run</b> <code>npm run bench:radar</code></span></div>
       <div class="text">Zooming now redraws only the tiles that changed, and skips drawing while you pinch. On the oldest test phone it went from 22 to 58 frames a second.</div>
       <div class="donechip">✓ Done</div>"""),
+    "demo-tidepool-3": ("Release notes for 2.4", """
+      <div class="you">Write release notes for 2.4 from the merged pull requests.</div>
+      <div class="step"><i></i><span><b>Run</b> <code>gh pr list --state merged --base release/2.4</code></span></div>
+      <div class="step"><i></i><span><b>Edit</b> <code>CHANGELOG.md</code> <span class="add">+31</span></span></div>
+      <div class="text">Release notes for 2.4 are in the changelog: offline forecasts, a faster radar map, and eleven smaller fixes, each with a link to its pull request.</div>"""),
 }
 
 LIVE_CSS = """
@@ -239,6 +247,12 @@ function openTab(id, tell) {
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('mousedown', () => openTab(t.dataset.id, true)));
 addEventListener('message', ({ data }) => {
   if (data.open) openTab(data.open, false);
+  for (const id of data.closeTabs || []) { // the tab of an archived thread folds away
+    const tab = document.querySelector(`.tab[data-id="${id}"]`);
+    if (!tab) continue;
+    tab.classList.add('closing');
+    setTimeout(() => tab.remove(), 350);
+  }
   if (data.status) {
     const { asks, done } = data.status, warn = document.getElementById('warn');
     warn.innerHTML = [asks && `<span>🔔 ${asks} need${asks === 1 ? 's' : ''} you</span>`, done && `<span>✓ ${done} done</span>`].filter(Boolean).join('');
@@ -276,7 +290,7 @@ def vscode_page(live=False):
         dot = '<i class="dot"></i>' if git and folder else ('<i class="letter">M</i>' if git == "#e2c08d" else '<i class="letter">U</i>' if git else "")
         rows.append(f'<div class="row{" bold" if depth == 0 else ""}" style="padding-left:{8 + depth * 12}px"><span class="twist">{mark}</span>'
                     f'<span{colour}>{name}</span>{dot}</div>')
-    tabs = "".join(f'<div class="tab{" on" if i == 0 else ""}" data-id="{key}"><span class="blob"></span>{title}</div>'
+    tabs = "".join(f'<div class="tab{" on" if i == 0 else ""}" data-id="{key}"><span class="blob"></span><span class="name">{title}</span></div>'
                    for i, (key, (title, _)) in enumerate(CHATS.items()))
     first = CHATS["demo-tidepool-0"]
     margin = 24 if live else 96
@@ -313,9 +327,12 @@ def vscode_page(live=False):
   .desk {{ flex: 1; border: 0; width: 100%; min-height: 0; display: block; }}
   .editor {{ display: flex; flex-direction: column; background: #1f1f1f; min-width: 0; }}
   .tabs {{ display: flex; height: 36px; flex: none; background: #181818; border-bottom: 1px solid #2b2b2b; }}
-  .tab {{ padding: 0 16px; display: flex; align-items: center; gap: 8px; color: #9d9d9d; border-right: 1px solid #2b2b2b; white-space: nowrap; }}
+  .tab {{ padding: 0 16px; display: flex; align-items: center; gap: 8px; color: #9d9d9d; border-right: 1px solid #2b2b2b; white-space: nowrap;
+          flex: 0 1 auto; min-width: 0; max-width: 320px; overflow: hidden; transition: max-width .3s ease, padding .3s ease, opacity .2s ease; }}
+  .tab .name {{ overflow: hidden; text-overflow: ellipsis; }}
+  .tab.closing {{ max-width: 0; padding: 0; opacity: 0; border-right-width: 0; }}
   .tab.on {{ background: #1f1f1f; color: #ffffff; border-top: 1px solid #0078d4; margin-bottom: -1px; }}
-  .tab .blob {{ width: 10px; height: 10px; border-radius: 45% 55% 50% 50%; background: #3794ff; opacity: .85; }}
+  .tab .blob {{ flex: none; width: 10px; height: 10px; border-radius: 45% 55% 50% 50%; background: #3794ff; opacity: .85; }}
   .chat {{ flex: 1; overflow: hidden; display: flex; flex-direction: column; align-items: center; padding: 22px 40px 0; }}
   .column {{ width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 14px; flex: 1; }}
   .you {{ background: #2a2a2a; border: 1px solid #343434; border-radius: 10px; padding: 10px 14px; }}
