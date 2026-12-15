@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.0
+
+- Runs on Linux too.
+- After an update, the desk replaces its old server without needing macOS tools.
+
 ## 0.15.2
 
 - Listed under AI and Visualization in the stores, with better search keywords.

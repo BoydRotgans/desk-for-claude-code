@@ -39,9 +39,17 @@ function request(route, body) {
   });
 }
 
+// Where Python 3 may be, on each system: [program, arguments before the script].
+const PYTHONS = {
+  darwin: [['python3'], ['/usr/bin/python3'], ['/opt/homebrew/bin/python3'], ['/usr/local/bin/python3']],
+  linux: [['python3'], ['/usr/bin/python3'], ['/usr/local/bin/python3']],
+  win32: [['py', ['-3']], ['python'], ['python3']],
+}[process.platform] || [['python3']];
+
 async function startServer(folder) {
-  for (const python of ['python3', '/usr/bin/python3', '/opt/homebrew/bin/python3']) {
-    const child = spawn(python, ['-B', path.join(folder, 'desk.py'), '--port', String(port()), '--stop-when-alone'], { stdio: 'ignore', detached: true });
+  for (const [python, first = []] of PYTHONS) {
+    const child = spawn(python, [...first, '-B', path.join(folder, 'desk.py'), '--port', String(port()), '--stop-when-alone'],
+      { stdio: 'ignore', detached: true, windowsHide: true });
     child.unref(); // it stays when this window closes, because the other windows use it too
     let ended = false;
     child.on('error', () => { ended = true; });
@@ -66,14 +74,17 @@ const isOlder = (a, b) => { // '0.5.2' is older than '0.5.10'
 // A window that was not reloaded after an update can have started the server of the old version. Put ours in its place.
 async function replaceOldServer(folder) {
   for (let attempt = 0; attempt < 5; attempt++) {
-    let version = '0';
+    let version = '0', pid = 0;
     try {
       const { status, text } = await request('/api/version');
-      if (status === 200) version = JSON.parse(text).version;
+      if (status === 200) ({ version, pid = 0 } = JSON.parse(text));
     } catch { return; } // nothing is running, so ask() starts ours
     if (!isOlder(version, MINE)) return;
-    const pid = Number((await run('/usr/sbin/lsof', ['-nP', '-t', `-iTCP:${port()}`, '-sTCP:LISTEN'])).split('\n')[0]);
-    if (!pid || !/desk\.py/.test(await run('/bin/ps', ['-o', 'command=', '-p', String(pid)]))) return; // something else uses this port
+    if (!pid && process.platform === 'darwin') { // servers before 0.16 do not say who they are
+      pid = Number((await run('/usr/sbin/lsof', ['-nP', '-t', `-iTCP:${port()}`, '-sTCP:LISTEN'])).split('\n')[0]);
+      if (pid && !/desk\.py/.test(await run('/bin/ps', ['-o', 'command=', '-p', String(pid)]))) pid = 0; // something else uses this port
+    }
+    if (!pid) return;
     try { process.kill(pid); } catch { /* it has just stopped */ }
     for (let i = 0; i < 20; i++) { try { process.kill(pid, 0); await wait(25); } catch { break; } }
     await startServer(folder).catch(() => {});

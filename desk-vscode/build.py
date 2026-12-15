@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DIST = os.path.join(HERE, "dist")
 STAGE = os.path.join(DIST, "stage")
-TARGETS = ["darwin-arm64", "darwin-x64"]  # macOS only for now: desk.py opens things with `open`
+TARGETS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"]  # Windows still to come
 SKIP = {"build.py", "art", "images", "dist", ".DS_Store", "__pycache__"}
 
 with open(os.path.join(HERE, "package.json")) as f:

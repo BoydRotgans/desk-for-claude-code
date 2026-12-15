@@ -7,6 +7,8 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
+const PS = fs.existsSync('/bin/ps') ? '/bin/ps' : 'ps'; // the process list, on macOS and Linux
+
 const isClaude = tab => /claudeVSCodePanel$/.test(tab.input?.viewType || '');
 const tidy = text => String(text).split(/\s+/).join(' ').trim();
 function fits(label, title) {
@@ -33,7 +35,7 @@ function watchTabs({ vscode, home, sessions, folders, real, ask, enabled, onFron
 
   // The threads running in this window: process number -> thread id.
   async function running() {
-    const children = await new Promise(done => execFile('/bin/ps', ['-axo', 'pid=,ppid='], (problem, out) => done(new Set(
+    const children = await new Promise(done => execFile(PS, ['-A', '-o', 'pid=,ppid='], (problem, out) => done(new Set(
       (out || '').split('\n').map(line => line.trim().split(/\s+/)).filter(([, parent]) => Number(parent) === process.pid).map(([pid]) => Number(pid))))));
     const found = new Map();
     try {

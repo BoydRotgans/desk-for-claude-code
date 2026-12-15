@@ -15,12 +15,12 @@ purple, pink, yellow or cyan, which follow your VS Code theme, or your own, like
 The desk makes this file when a project is on the desk for the first time. After that it only changes the colour,
 when you pick one on the desk.
 """
-import argparse, colorsys, glob, json, os, random, re, subprocess, threading, time
+import argparse, colorsys, glob, json, os, random, re, shutil, subprocess, sys, threading, time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlencode
 
-VERSION = "0.15.2"  # the same as in desk-vscode/package.json: a newer plugin replaces an older server
+VERSION = "0.16.0"  # the same as in desk-vscode/package.json: a newer plugin replaces an older server
 HERE = os.path.dirname(os.path.abspath(__file__))
 args = argparse.ArgumentParser(description="Local springboard for Claude Code threads")
 args.add_argument("--port", type=int, default=8124)
@@ -149,7 +149,7 @@ def read_thread(path, stat):
     cwd = next((c for c in folders if re.sub(r"[^A-Za-z0-9]", "-", c) == home), folders[0])
     if is_scratchpad(cwd):
         return None
-    project = os.path.basename(cwd.rstrip("/")) or cwd
+    project = os.path.basename(cwd.rstrip("/\\")) or cwd
     if "/Claude/scratch-workspaces/" in cwd:
         project = "Claude app"
     return {
@@ -224,11 +224,11 @@ def placeholders(newest, state):
     for window in open_windows():  # Claude tabs where nothing was asked yet
         for draft in window["drafts"] if window["folders"] else []:
             folder = window["folders"][0]
-            project = os.path.basename(folder.rstrip("/")) or folder
+            project = os.path.basename(folder.rstrip("/\\")) or folder
             shown.add(project)
             made.append({**blank, "id": draft, "draft": True, "project": project, "cwd": folder, "updated": window["since"], "title": "New chat"})
     for folder, since in open_projects().items():
-        project = os.path.basename(folder.rstrip("/")) or folder
+        project = os.path.basename(folder.rstrip("/\\")) or folder
         if project not in shown:
             shown.add(project)
             made.append({**blank, "id": "open:" + folder, "project": project, "cwd": folder, "updated": since,
@@ -731,11 +731,40 @@ def reopen_tabs(where):
             tell(place["window"], {"openThreads": place["ids"]})
 
 
+def open_in_vscode(path):
+    """Open a folder or file in VS Code. Only the browser desk needs this: in VS Code the plugin does it itself."""
+    if sys.platform == "darwin":
+        subprocess.run(["open", "-a", "Visual Studio Code", path], check=True, timeout=15)
+    else:
+        subprocess.run([code_command(), path], check=True, timeout=15)
+
+
+def new_vscode_window():
+    mac = "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"
+    subprocess.run([mac if sys.platform == "darwin" and os.path.exists(mac) else code_command(), "--new-window"], check=True, timeout=15)
+
+
+def code_command():
+    found = shutil.which("code")
+    if not found:
+        raise OSError("The code command is not on your path.")
+    return found
+
+
+def open_link(link):
+    if sys.platform == "darwin":
+        subprocess.run(["open", link], check=True, timeout=15)
+    elif sys.platform == "win32":
+        os.startfile(link)
+    else:
+        subprocess.run(["xdg-open", link], check=True, timeout=15)
+
+
 def show_in_vscode(folder, session=None):
     """Bring the window of a folder to the front, then go to the thread in it if one is given."""
     if os.path.isabs(folder) and os.path.isdir(folder):
         ready = folder in open_folders() or not session
-        subprocess.run(["open", "-a", "Visual Studio Code", folder], check=True, timeout=15)
+        open_in_vscode(folder)
         if ready:
             time.sleep(0.4)  # let the window come to the front
         else:
@@ -748,7 +777,7 @@ def show_in_vscode(folder, session=None):
     if not session:
         return
     link = "vscode://anthropic.claude-code/open?" + urlencode({"session": session})
-    subprocess.run(["open", link], check=True, timeout=15)
+    open_link(link)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -775,7 +804,7 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(HERE, "desk.html"), "rb") as f:
                 return self.reply(200, f.read(), "text/html; charset=utf-8")
         if self.path == "/api/version":
-            return self.reply(200, {"version": VERSION})
+            return self.reply(200, {"version": VERSION, "pid": os.getpid()})
         if self.path == "/api/threads":
             return self.reply(200, overview())
         self.reply(404, {"error": "Not found."})
@@ -799,10 +828,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not path:
                     return self.reply(404, {"error": "That project has no folder to keep settings in."})
                 if body.get("show", True):
-                    subprocess.run(["open", "-a", "Visual Studio Code", path], check=True, timeout=15)
+                    open_in_vscode(path)
                 return self.reply(200, {"ok": True, "path": path})
             if self.path == "/api/window":
-                subprocess.run(["/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code", "--new-window"], check=True, timeout=15)
+                new_vscode_window()
                 return self.reply(200, {"ok": True})
             if self.path == "/api/cancel":
                 if not tell_window(body["id"], "close"):
@@ -813,7 +842,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not place:
                     return self.reply(404, {"error": "That project no longer exists."})
                 show_in_vscode(place)
-                subprocess.run(["open", "vscode://anthropic.claude-code/open"], check=True, timeout=15)
+                open_link("vscode://anthropic.claude-code/open")
                 return self.reply(200, {"ok": True})
             known = threads()
             if self.path == "/api/archive":
