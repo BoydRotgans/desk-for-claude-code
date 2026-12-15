@@ -685,7 +685,19 @@ function takePlaces() {
     if (Math.hypot(to.x - p.x, to.y - p.y) > p.r * 1.5) p.glide = true; // closer by, it presses past the others
   }
 }
-const goal = p => p.parent ? { x: p.parent.x + p.off[0] * p.parent.r, y: p.parent.y + p.off[1] * p.parent.r } : ({ x: Math.min(W - p.r, Math.max(p.r, p.spot[0] * W)), y: Math.min(floor() - p.r, Math.max(p.r, p.spot[1] * floor())) });
+// Where a blob comes to rest: its place, with its middle kept inside what holds it, as stepGroup keeps it (0.3 r from every wall).
+// Gliding and healing aim here too. In a tight spot a blob is then home where it is pressed, instead of being sent off again and again.
+function goal(p) {
+  const parent = p.parent, px = parent?.x || 0, py = parent?.y || 0, walls = parent ? parent.walls : fieldWalls();
+  let x = parent ? px + p.off[0] * parent.r : p.spot[0] * W, y = parent ? py + (parent.tiny ? 0 : p.off[1]) * parent.r : p.spot[1] * floor();
+  for (let round = 0; round < 4 && walls; round++) {
+    for (const w of walls) {
+      const over = p.r * 0.3 - (w.c - (w.nx * (x - px) + w.ny * (y - py)));
+      if (over > 0) { x -= w.nx * over; y -= w.ny * over; }
+    }
+  }
+  return { x, y };
+}
 // The desk heals itself: a blob that stays away from its shared place, without you holding it, glides back there.
 // So whatever happened in this window, it looks like every other window again within a moment.
 function comeBack(n, dt) {

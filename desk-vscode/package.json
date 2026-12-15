@@ -2,7 +2,7 @@
   "name": "desk-for-claude-code",
   "displayName": "Desk for Claude Code",
   "description": "Your Claude Code threads as soft blobs, grouped by project. Not affiliated with Anthropic.",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/BoydRotgans/desk-for-claude-code.git" },
   "homepage": "https://github.com/BoydRotgans/desk-for-claude-code#readme",

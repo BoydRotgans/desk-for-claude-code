@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.1
+
+- A blob in a tight spot no longer jumps every few seconds: it is home where it is pressed, instead of being sent back to a place it cannot reach.
+
 ## 0.17.0
 
 - Runs on Windows too.
