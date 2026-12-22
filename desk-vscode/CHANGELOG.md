@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0
+
+- Threads you started in the Claude app open there when you click them.
+- Better names for threads without a title: the name the Claude app gave them, or else the first thing you asked.
+- The card of a Claude app thread shows how its last turn ended.
+- A Look panel: press L on the desk, or run Tune the Look, to make the blobs calmer or more organic and to change the sparks.
+
 ## 0.17.1
 
 - A blob in a tight spot no longer jumps every few seconds: it is home where it is pressed, instead of being sent back to a place it cannot reach.

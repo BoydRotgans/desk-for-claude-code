@@ -15,12 +15,13 @@ purple, pink, yellow or cyan, which follow your VS Code theme, or your own, like
 The desk makes this file when a project is on the desk for the first time. After that it only changes the colour,
 when you pick one on the desk.
 """
-import argparse, colorsys, glob, json, os, random, re, shutil, subprocess, sys, threading, time
+import argparse
+import html, colorsys, glob, json, os, random, re, shutil, subprocess, sys, threading, time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlencode
 
-VERSION = "0.17.1"  # the same as in desk-vscode/package.json: a newer plugin replaces an older server
+VERSION = "0.18.0"  # the same as in desk-vscode/package.json: a newer plugin replaces an older server
 HERE = os.path.dirname(os.path.abspath(__file__))
 args = argparse.ArgumentParser(description="Local springboard for Claude Code threads")
 args.add_argument("--port", type=int, default=8124)
@@ -89,6 +90,8 @@ def typed_by_you(record):
         ("<task-notification>", "<local-command", "[Request interrupted"))
 
 
+# A note another Claude session passed on: not something you typed.
+RELAYED = re.compile(r"<relay\b[^>]*>.*?</relay>", re.S)
 ADDED = re.compile(r"<(ide_[a-z_]+|system-reminder|local-command-[a-z]+|command-message)\b[^>]*>.*?</\1[^>]*>", re.S)
 
 
@@ -100,6 +103,10 @@ def question_in(record):
     else:
         text = text_of(record.get("message"))
     text = ADDED.sub(" ", text)
+    text = RELAYED.sub(" ", text)
+    said = re.findall(r'<message\b[^>]*\bfrom="human"[^>]*>(.*?)</message>', text, re.S)
+    if said or "<wake" in text:  # woken in a project of the Claude app: only what you wrote counts
+        text = html.unescape(" ".join(said))
     command = re.search(r"<command-name>(.*?)</command-name>", text, re.S)
     if command:  # a slash command with what came after it
         after = re.search(r"<command-args>(.*?)</command-args>", text, re.S)
@@ -138,10 +145,15 @@ def read_thread(path, stat):
                     size = token_count(r.get("message")) or size
         if (title or custom) and when and asked or stat.st_size <= length:
             break
+    first = start = None  # the first thing you asked names a thread that has no title
     for r in records(path, stat.st_size, 0, 256 * 1024):
-        if r.get("cwd"):
-            folders.insert(0, r["cwd"])
+        start = start or r.get("cwd")
+        if not first and typed_by_you(r):
+            first = question_in(r)
+        if start and first:
             break
+    if start:
+        folders.insert(0, start)
     if not when or not folders or entry == "sdk-cli":
         return None  # empty, or run by a script rather than by you
     # A thread belongs to the folder its project directory is named after.
@@ -156,7 +168,9 @@ def read_thread(path, stat):
         "id": os.path.basename(path)[:-6],
         "_path": path,
         "_asked": asked,
-        "title": shorten(custom or title or prompt or "Untitled", 120),
+        "title": shorten(custom or title or prompt or first or question or "Untitled", 120),
+        "_named": bool(custom),
+        "_app": entry == "claude-desktop",
         "project": project,
         "cwd": cwd,
         "updated": datetime.fromisoformat(when.replace("Z", "+00:00")).timestamp(),
@@ -276,6 +290,44 @@ def follow_work(newest, state):
     return unseen
 
 
+def app_folder():
+    """Where the Claude app keeps its things."""
+    if sys.platform == "darwin":
+        return os.path.expanduser("~/Library/Application Support/Claude")
+    if sys.platform == "win32":
+        return os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "Claude")
+    return os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "Claude")
+
+
+APP_ID = re.compile(r"^local_[A-Za-z0-9-]{1,64}$")  # what the Claude app calls its sessions, and all its links take
+APP_RECORDS = {}  # path -> (mtime, what the app keeps about one session)
+
+
+def app_sessions():
+    """The Claude Code sessions of the Claude app: thread id -> the app's own id, title and how its last turn ended."""
+    found = {}
+    for path in glob.glob(os.path.join(glob.escape(app_folder()), "claude-code-sessions", "*", "*", "local_*.json")):
+        try:
+            mtime = os.stat(path).st_mtime
+            if APP_RECORDS.get(path, (None,))[0] != mtime:
+                with open(path, encoding="utf-8") as f:
+                    record = json.load(f)
+                title = (record.get("title") or "").strip()
+                if re.match(r"(Local session|New session|Untitled)\b", title):  # what the app shows until it has a name
+                    title = ""
+                ending = record.get("postTurnSummary") if isinstance(record.get("postTurnSummary"), dict) else {}
+                APP_RECORDS[path] = (mtime, {"id": record["sessionId"], "title": title, "archived": bool(record.get("isArchived")),
+                                             "summary": ending.get("needs_action") or ending.get("status_detail") or "",
+                                             "threads": [record.get(k) for k in ("cliSessionId", "lastAssistantCliSessionId") if record.get(k)]})
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        session = APP_RECORDS[path][1]
+        if APP_ID.match(session["id"]):
+            for thread in session["threads"]:
+                found[thread] = session
+    return found
+
+
 def threads():
     found = {}
     with LOCK:
@@ -295,7 +347,12 @@ def threads():
             thread = CACHE[path][1]
             if thread and thread["updated"] > found.get(thread["id"], {"updated": 0})["updated"]:
                 found[thread["id"]] = thread
-    live = live_status()
+    live, app = live_status(), app_sessions()
+    for i, t in found.items():
+        session = app.get(i) if t["_app"] else None
+        if session:  # it runs in the Claude app: open it there, and use the name the app gave it
+            title = t["title"] if t["_named"] or not session["title"] else shorten(session["title"], 120)
+            found[i] = {**t, "title": title, "app": session["id"], "summary": shorten(session["summary"], 280)}
     return {i: {**t, "status": live.get(i, ("closed", 0))[0], "_since": live.get(i, ("closed", 0))[1]}
             for i, t in found.items()}
 
@@ -752,6 +809,13 @@ def reopen_tabs(where):
             tell(place["window"], {"openThreads": place["ids"]})
 
 
+def in_app(session):
+    """The link that opens a session in the Claude app."""
+    if not APP_ID.match(session):
+        raise ValueError(session)
+    return "claude://code/continue?" + urlencode({"session": session, "source": "url_external"})
+
+
 def open_in_vscode(path):
     """Open a folder or file in VS Code. Only the browser desk needs this: in VS Code the plugin does it itself."""
     if sys.platform == "darwin":
@@ -881,6 +945,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(404, {"error": "That thread no longer exists."})
                 if thread.get("draft"):
                     tell_window(thread["id"], "show")
+                if thread.get("app") and not body.get("project"):
+                    open_link(in_app(thread["app"]))
+                    return self.reply(200, {"ok": True})
                 show_in_vscode(thread["cwd"], None if body.get("project") or thread.get("placeholder") else body["id"])
             else:
                 return self.reply(404, {"error": "Not found."})

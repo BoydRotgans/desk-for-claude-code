@@ -60,6 +60,13 @@
   .archive .none { padding: 24px 12px; text-align: center; color: var(--muted); }
   .toast { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); border-radius: 14px; white-space: nowrap; }
   .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tune { position: absolute; top: 10px; right: 10px; z-index: 2; display: grid; gap: 8px; width: min(240px, calc(100% - 20px)); padding: 12px 14px; border-radius: 12px;
+          background: var(--card); color: var(--card-ink); border: 1px solid var(--card-edge); box-shadow: 0 6px 24px rgb(0 0 0 / 0.25); }
+  .tune label { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 12px; }
+  .tune input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--accent); }
+  .tune output { grid-row: 1; grid-column: 2; opacity: 0.7; font-variant-numeric: tabular-nums; }
+  .tune div { display: flex; gap: 8px; justify-content: flex-end; }
+  .tune button { border-radius: 8px; }
   .toast { display: flex; gap: 14px; align-items: center; padding: 10px 12px 10px 18px; background: var(--note); color: var(--note-ink); border: 1px solid var(--card-edge); max-width: calc(100% - 32px); }
   .toast span { overflow: hidden; text-overflow: ellipsis; }
   .toast button { background: transparent; border-color: currentColor; color: inherit; padding: 4px 10px; }
@@ -87,8 +94,15 @@
     <header><button type="button" id="back">‹ Desk</button><input id="seek" type="search" placeholder="Search" aria-label="Search projects and chats"></header>
     <ul class="rows" id="rows"></ul>
   </section>
-  <p id="keys" hidden>Arrow keys move between threads. Enter opens one in VS Code. Delete moves it to the archive, or back to the desk. N starts a new chat in its project; Delete cancels one that has not started. S opens the settings of its project. Escape leaves the archive.</p>
+  <p id="keys" hidden>Arrow keys move between threads. Enter opens one in VS Code. Delete moves it to the archive, or back to the desk. N starts a new chat in its project; Delete cancels one that has not started. S opens the settings of its project. L opens the Look panel. Escape leaves the archive.</p>
   <div class="said" id="said" aria-live="polite"></div>
+  <section class="tune" id="tune" aria-label="Look" hidden>
+    <b>Look</b>
+    <label>Organic <input type="range" id="tune-organic" min="0" max="2" step="0.05"><output></output></label>
+    <label>Spark start <input type="range" id="tune-sparkStart" min="0" max="3" step="0.05"><output></output></label>
+    <label>Spark end <input type="range" id="tune-sparkEnd" min="0" max="3" step="0.05"><output></output></label>
+    <div><button type="button" id="tune-reset">Reset</button><button type="button" id="tune-close">Done</button></div>
+  </section>
   <div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button type="button" id="toast-action">Undo</button></div>
 </main>
 
@@ -98,6 +112,10 @@ const LOOK = {
   fill: 0.9, push: 2.15, space: 7, pull: 1.3, drift: 0.12,
   waves: [{ size: 5, bumps: 1, speed: -1.4 }, { size: 5, bumps: 2, speed: 2.2 }, { size: 4, bumps: 3, speed: -2.6 }],
 };
+// What the Look panel (L) sets, the same in every window: how organic the blobs are (1 is the usual, 0 calm and crisp, 2 soft and
+// breathing), and how thick a spark is where it leaves and where it lands, in dots.
+const TUNED = { organic: 1, sparkStart: 1.4, sparkEnd: 0.3 };
+Object.assign(LOOK, TUNED, window.DESK_LOOK || (() => { try { return JSON.parse(localStorage.getItem('desk-look')) || {}; } catch { return {}; } })());
 const STATUS = { busy: 'Working', working: 'Working', waiting: 'Needs you', idle: 'Open', failed: 'Failed', stopped: 'Stopped' };
 const $ = id => document.getElementById(id);
 const canvas = $('field'), ctx = canvas.getContext('2d');
@@ -768,9 +786,10 @@ function setTargets() {
 
 // Distance from the middle to the edge in one direction, before any squashing.
 function reach(b, angle) {
-  if (b.wobble < 0.01) return b.r;
+  const wobble = b.wobble * (planning ? 1 : LOOK.organic);
+  if (wobble < 0.01) return b.r;
   let r = RADIUS;
-  LOOK.waves.forEach((w, k) => { r += b.wobble * w.size * Math.sin(w.bumps * angle + b.phases[k]); });
+  LOOK.waves.forEach((w, k) => { r += wobble * w.size * Math.sin(w.bumps * angle + b.phases[k]); });
   return r * b.r / RADIUS;
 }
 
@@ -794,12 +813,13 @@ function stepGroup(group, parent, dt) {
   const stiff = 150 * LOOK.push, damp = 0.5 * Math.sqrt(stiff);
   const px = parent?.x || 0, py = parent?.y || 0, walls = parent ? parent.walls : fieldWalls();
   const set = shared() && !planning && (!parent || parent.level === 0); // these go to the places that were worked out
-  const drift = calm || planning ? 0 : (parent ? parent.r * 0.5 : Math.min(W, H)) * 0.15 * LOOK.drift * (set ? 20 : 1);
+  const drift = calm || planning ? 0 : (parent ? parent.r * 0.5 : Math.min(W, H)) * 0.15 * LOOK.drift * LOOK.organic * (set ? 20 : 1);
   const settling = group.reduce((most, b) => Math.max(most, isHeld(b) || b.loose || swallowed(b) || b.glide ? 0 : b.lift), 0); // just put down: make room gently
   for (const b of group) {
     if (b.corner) { b.mass = 1e9; b.ax = b.ay = 0; continue; }
     const working = b.level > 0 && ['busy', 'working'].includes(b.data.status) && !calm;
-    b.wobble += ((working ? (b.level === 1 ? 0.35 : 1) : 0) - b.wobble) * (1 - Math.exp(-2 * dt));
+    const resting = planning || calm || !b.level ? 0 : Math.max(0, LOOK.organic - 1) * 0.12; // a more organic desk breathes a little
+    b.wobble += ((working ? (b.level === 1 ? 0.35 : 1) : resting) - b.wobble) * (1 - Math.exp(-2 * dt));
     if (b.wobble > 0.01) b.phases = b.phases.map((p, k) => p + LOOK.waves[k].speed * dt);
     b.mass = Math.max(1, b.r * b.r);
     if (!planning) b.heading += (Math.random() - 0.5) * 6 * Math.sqrt(dt);
@@ -886,12 +906,12 @@ const pointsOf = b => circle(planning ? 48 : POINTS[b.level]);
 
 // The outline of a shape: a circle, wobbled, then pressed flat against its neighbours and its walls.
 function outline(b, group, parent) {
-  const planes = [];
+  const planes = [], soft = planning ? 1 : Math.max(0.02, LOOK.organic); // where it is pressed: crisper or softer corners
   if (!b.loose) {
     const px = parent?.x || 0, py = parent?.y || 0;
     for (const w of parent ? parent.walls : fieldWalls(b.corner ? H : undefined)) {
       const d = w.c - (w.nx * (b.x - px) + w.ny * (b.y - py));
-      if (d < b.r * 1.3) planes.push({ nx: w.nx, ny: w.ny, d: Math.max(d, b.r * 0.1) + b.lift * b.r, soft: b.r * (parent ? 0.06 : 0.14) });
+      if (d < b.r * 1.3) planes.push({ nx: w.nx, ny: w.ny, d: Math.max(d, b.r * 0.1) + b.lift * b.r, soft: b.r * (parent ? 0.06 : 0.14) * soft });
     }
     for (const o of group) {
       if (o === b || o.loose) continue;
@@ -899,7 +919,7 @@ function outline(b, group, parent) {
       if (dist > (b.r + o.r) * 1.5) continue;
       const angle = Math.atan2(dy, dx), mine = reach(b, angle), theirs = reach(o, angle + Math.PI);
       const d = dist < mine + theirs ? dist * mine / (mine + theirs) : (dist + mine - theirs) / 2;
-      planes.push({ nx: dx / dist, ny: dy / dist, d: d - (b.level ? 1.5 : 1) + Math.max(b.lift, o.lift) * b.r, soft: b.r * 0.14 });
+      planes.push({ nx: dx / dist, ny: dy / dist, d: d - (b.level ? 1.5 : 1) + Math.max(b.lift, o.lift) * b.r, soft: b.r * 0.14 * soft });
     }
   }
   const points = pointsOf(b);
@@ -1045,9 +1065,9 @@ function drawSpark(t, points, length, size) {
   ctx.setLineDash([]);
   ctx.fillStyle = ctx.strokeStyle;
   if (at < 0.3) { circleAt(ax, ay, size * (0.5 + 0.9 * Math.sin(at / 0.3 * Math.PI))); ctx.fill(); }
-  if (tail < 1) {
-    ctx.lineWidth = size * 0.75;
-    ctx.beginPath(); ctx.moveTo(ax + (bx - ax) * tail, ay + (by - ay) * tail); ctx.lineTo(ax + (bx - ax) * head, ay + (by - ay) * head); ctx.stroke();
+  if (tail < 1) { // like a branch: as thick as set where it leaves, and where it lands
+    const width = k => size * Math.max(0.05, LOOK.sparkStart + (LOOK.sparkEnd - LOOK.sparkStart) * k);
+    taper(ax + (bx - ax) * tail, ay + (by - ay) * tail, width(tail), ax + (bx - ax) * head, ay + (by - ay) * head, width(head));
   }
   if (at > 0.3) { // it lands
     const k = Math.min(1, at - 0.3);
@@ -1056,6 +1076,15 @@ function drawSpark(t, points, length, size) {
     ctx.lineWidth = size * 0.5;
     circleAt(bx, by, size * (1 + 5 * ease(k))); ctx.stroke();
   }
+}
+// A line that gets thinner or thicker along the way, with round ends: one outline, so it fills evenly.
+function taper(x1, y1, w1, x2, y2, w2) {
+  const angle = Math.atan2(y2 - y1, x2 - x1), side = Math.PI / 2;
+  ctx.beginPath();
+  ctx.arc(x1, y1, w1 / 2, angle + side, angle - side + TAU);
+  ctx.arc(x2, y2, w2 / 2, angle - side, angle + side);
+  ctx.closePath();
+  ctx.fill();
 }
 function drawDots(t, colour) {
   const small = t.level === 2, size = small ? Math.max(1.4, Math.min(2.2, t.r * 0.1)) : Math.max(1.6, Math.min(3, t.r * 0.035));
@@ -1454,7 +1483,7 @@ function fillCard(n, named = false) {
     return;
   }
   const d = n.data, small = n.level === 2, using = usesTokens(n) && 'using tokens';
-  const asked = small ? '' : d.prompt, said = d.reply;
+  const asked = small ? '' : d.prompt, said = d.summary || d.reply;
   if (d.draft) return fillHint('New chat', `${d.name} · nothing asked yet · click to go to it`);
   if (d.placeholder) {
     $('card-title').textContent = d.name;
@@ -1472,7 +1501,7 @@ function fillCard(n, named = false) {
     $('card').hidden = false;
     return;
   }
-  $('card-sub').textContent = [small ? 'Subagent' : PICKER ? d.note : d.name, d.unseen ? 'Done, not seen yet' : STATUS[d.status], using, (small || d.updated) && ago(small ? d.when : d.updated), d.size && `${short(d.size)} tokens`].filter(Boolean).join(' · ');
+  $('card-sub').textContent = [small ? 'Subagent' : PICKER ? d.note : d.name, d.unseen ? 'Done, not seen yet' : STATUS[d.status], using, (small || d.updated) && ago(small ? d.when : d.updated), d.size && `${short(d.size)} tokens`, d.app && 'in the Claude app'].filter(Boolean).join(' · ');
   $('card-path').textContent = small ? '' : d.cwd; $('card-path').hidden = small;
   $('card-asked').textContent = `You: ${asked}`; $('card-asked').hidden = !asked;
   $('card-said').textContent = small ? said : `Claude: ${said}`; $('card-said').hidden = !said;
@@ -1553,6 +1582,32 @@ canvas.addEventListener('pointercancel', e => release(e, true));
 
 // ---- Keyboard --------------------------------------------------------------
 
+// ---- The Look panel (L) --------------------------------------------------------
+// In VS Code what you set is a setting, so every window shows it at once; in a browser this browser keeps it.
+function syncTune() {
+  for (const key in TUNED) { const input = $('tune-' + key); input.value = LOOK[key]; input.nextElementSibling.value = Number(LOOK[key]).toFixed(2); }
+}
+function showTune(on = $('tune').hidden) {
+  $('tune').hidden = !on;
+  if (on) { syncTune(); $('tune-organic').focus(); } else canvas.focus({ preventScroll: true });
+}
+let saving = 0;
+function setLook(values, save = false) {
+  for (const key in TUNED) if (values && Number.isFinite(Number(values[key]))) LOOK[key] = Number(values[key]);
+  syncTune();
+  if (!save) return;
+  clearTimeout(saving);
+  saving = setTimeout(() => {
+    const look = Object.fromEntries(Object.keys(TUNED).map(key => [key, LOOK[key]]));
+    if (window.DESK_LOOK) post('/api/look', look).catch(() => {});
+    else try { localStorage.setItem('desk-look', JSON.stringify(look)); } catch { /* it stays for now */ }
+  }, 250);
+}
+for (const key in TUNED) $('tune-' + key).oninput = e => setLook({ [key]: e.target.value }, true);
+$('tune-reset').onclick = () => setLook(TUNED, true);
+$('tune-close').onclick = () => showTune(false);
+$('tune').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); showTune(false); } });
+
 addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (pending && !pending.off) return cancelChat(pending.id);
@@ -1563,6 +1618,7 @@ addEventListener('keydown', e => {
   }
   // In the picker the keys also work from the search field, where you start. With a modifier they still move the text cursor.
   const typing = PICKER && document.activeElement === $('find');
+  if (document.activeElement === canvas && e.key === 'l' && !e.metaKey && !e.ctrlKey && !e.altKey) return showTune();
   if (document.activeElement !== canvas && !typing) return;
   if (typing && (e.isComposing || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey)) return;
   const all = projects.flatMap(p => p.children).filter(t => !t.leaving), now = all.find(t => t.id === focused);

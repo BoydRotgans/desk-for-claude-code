@@ -20,6 +20,11 @@ const pages = new Set(); // the desks that are showing in this window
 let windows = null, tabs = null, starting = null, replacing = null, checked = 0;
 
 const port = () => vscode.workspace.getConfiguration('claudeDesk').get('port', 8124);
+// The Look panel's numbers, kept to what the page can use.
+const LOOK_RANGE = { organic: [0, 2], sparkStart: [0, 3], sparkEnd: [0, 3] };
+const cleanLook = look => Object.fromEntries(Object.entries(LOOK_RANGE).filter(([key]) => Number.isFinite(Number(look?.[key])))
+  .map(([key, [low, high]]) => [key, Math.min(high, Math.max(low, Number(look[key])))]));
+const look = () => cleanLook(vscode.workspace.getConfiguration('claudeDesk').get('look', {}));
 const wait = ms => new Promise(done => setTimeout(done, ms));
 
 // ---- The desk server -------------------------------------------------------
@@ -144,6 +149,10 @@ async function goTo(folder, { id, project, fresh }) {
     project = true; // only bring its window to the front
   }
   if (!thread) throw new Error('That thread no longer exists.');
+  if (thread.app && !project) { // it runs in the Claude app, so it opens there
+    if (!/^local_[A-Za-z0-9-]{1,64}$/.test(thread.app)) throw new Error('The Claude app could not open that.');
+    return vscode.env.openExternal(vscode.Uri.parse(`claude://code/continue?session=${thread.app}&source=url_external`));
+  }
   const session = thread.placeholder || fresh ? undefined : id; // an open project without threads: start a new chat
   if (isOpenHere(thread.cwd)) return project ? undefined : showThread(session);
   if (!fs.existsSync(thread.cwd)) throw new Error(`The folder of that thread no longer exists: ${thread.cwd}`);
@@ -253,6 +262,8 @@ const vscodeApi = acquireVsCodeApi(), waiting = new Map();
 let calls = 0;
 addEventListener('message', ({ data }) => {
   if (data.refresh) { refresh(); setTimeout(refresh, 250); return; } // a settings file was saved
+  if (data.look) { setLook(data.look); return; } // the Look panel was used in some window
+  if (data.tune) { showTune(true); return; }
   const done = waiting.get(data.call);
   if (!done) return;
   waiting.delete(data.call);
@@ -269,7 +280,10 @@ function fillPage(webview, folder, picker = false) {
   webview.onDidReceiveMessage(async ({ call, route, body }) => {
     let answer;
     try {
-      if (picker) answer = { status: 200, text: await answerPicker(folder, route, body) };
+      if (route === '/api/look') {
+        await vscode.workspace.getConfiguration('claudeDesk').update('look', cleanLook(JSON.parse(body)), vscode.ConfigurationTarget.Global);
+        answer = { status: 200, text: '{"ok": true}' };
+      } else if (picker) answer = { status: 200, text: await answerPicker(folder, route, body) };
       else if (route === '/api/open') {
         await goTo(folder, JSON.parse(body));
         answer = { status: 200, text: '{"ok": true}' };
@@ -295,7 +309,7 @@ function fillPage(webview, folder, picker = false) {
   webview.html = fs.readFileSync(path.join(folder, 'desk.html'), 'utf8')
     .replace('<head>', () => `<head>\n<meta http-equiv="Content-Security-Policy" content="${policy}">`)
     .replace('</style>', () => '  :root { --desk-background: transparent; }\n  body { padding: 0 !important; }\n</style>')
-    .replace('<script>', () => `<script nonce="${nonce}">${picker ? `window.DESK_MODE = 'picker'; window.DESK_FIRST = ${recentBefore()};` : ''}${BRIDGE}\n</script>\n<script nonce="${nonce}">`);
+    .replace('<script>', () => `<script nonce="${nonce}">window.DESK_LOOK = ${JSON.stringify(look()).replace(/</g, '\\u003c')};${picker ? `window.DESK_MODE = 'picker'; window.DESK_FIRST = ${recentBefore()};` : ''}${BRIDGE}\n</script>\n<script nonce="${nonce}">`);
 }
 
 function activate(context) {
@@ -317,6 +331,13 @@ function activate(context) {
     }),
     vscode.commands.registerCommand('claudeDesk.show', () => vscode.commands.executeCommand('claudeDesk.view.focus')),
     vscode.commands.registerCommand('claudeDesk.projectSettings', () => showSettingsHere(folder)),
+    vscode.commands.registerCommand('claudeDesk.tuneLook', async () => {
+      if (!pages.size) await vscode.commands.executeCommand('claudeDesk.view.focus');
+      setTimeout(() => pages.forEach(page => page.postMessage({ tune: true })), pages.size ? 0 : 600);
+    }),
+    vscode.workspace.onDidChangeConfiguration(change => {
+      if (change.affectsConfiguration('claudeDesk.look')) pages.forEach(page => page.postMessage({ look: look() }));
+    }),
     vscode.commands.registerCommand('claudeDesk.recent', showRecent),
     vscode.commands.registerCommand('claudeDesk.openTab', () => {
       if (tab) return tab.reveal();

@@ -2,7 +2,7 @@
   "name": "desk-for-claude-code",
   "displayName": "Desk for Claude Code",
   "description": "Your Claude Code threads as soft blobs, grouped by project. Not affiliated with Anthropic.",
-  "version": "0.17.1",
+  "version": "0.18.0",
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/BoydRotgans/desk-for-claude-code.git" },
   "homepage": "https://github.com/BoydRotgans/desk-for-claude-code#readme",
@@ -43,7 +43,8 @@
       { "command": "claudeDesk.next", "title": "Go to the Next Thread That Needs You or Is Done", "category": "Desk for Claude Code" },
       { "command": "claudeDesk.recent", "title": "Recent Projects", "category": "Desk for Claude Code" },
       { "command": "claudeDesk.openTab", "title": "Open in a Tab", "category": "Desk for Claude Code", "icon": "$(screen-full)" },
-      { "command": "claudeDesk.projectSettings", "title": "Settings of This Project", "category": "Desk for Claude Code" }
+      { "command": "claudeDesk.projectSettings", "title": "Settings of This Project", "category": "Desk for Claude Code" },
+      { "command": "claudeDesk.tuneLook", "title": "Tune the Look", "category": "Desk for Claude Code" }
     ],
     "jsonValidation": [
       { "fileMatch": ".claude-desk.json", "url": "./settings.schema.json" }
@@ -56,6 +57,17 @@
     "configuration": {
       "title": "Desk for Claude Code",
       "properties": {
+        "claudeDesk.look": {
+          "type": "object",
+          "default": {},
+          "markdownDescription": "How the desk looks. Easiest to set with its Look panel: press **L** on the desk, or run **Tune the Look**.",
+          "properties": {
+            "organic": { "type": "number", "minimum": 0, "maximum": 2, "default": 1, "description": "How organic the blobs are: 1 is the usual, 0 calm and crisp, 2 soft and breathing." },
+            "sparkStart": { "type": "number", "minimum": 0, "maximum": 3, "default": 1.4, "description": "How thick a spark is where it leaves, in dots." },
+            "sparkEnd": { "type": "number", "minimum": 0, "maximum": 3, "default": 0.3, "description": "How thick a spark is where it lands, in dots." }
+          },
+          "additionalProperties": false
+        },
         "claudeDesk.port": { "type": "number", "default": 8124, "description": "Port of the local desk server. Only this computer can reach it." },
         "claudeDesk.recentInEmptyWindow": { "type": "boolean", "default": true, "description": "Show your recent projects when a window opens without a project." },
         "claudeDesk.archiveOnTabClose": { "type": "boolean", "default": true, "description": "Archive a thread when you close its Claude tab, and put it back when you open that tab again." },

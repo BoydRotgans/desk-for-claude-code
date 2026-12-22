@@ -8,9 +8,10 @@ All your Claude Code threads on one desk: each thread is a soft blob, grouped an
 
 - **See every thread at once.** Threads from all your projects sit on the desk in the Explorer, or in a tab of their own.
 - **Know what needs you.** A thread that asks for you, or is done, is marked on the desk and counted in the status bar. Click the count, or run **Go to the Next Thread That Needs You or Is Done**, to jump to it.
-- **Click to go there.** Clicking a blob opens its project window and its Claude Code tab.
+- **Click to go there.** Clicking a blob opens its project window and its Claude Code tab. A thread you started in the Claude app opens there instead.
 - **Keep it tidy.** Archive a thread by closing its tab, and it comes back when you open the tab again. The archive lists your projects, the latest on top, with search.
 - **Recent projects.** A window opened without a project shows your recent ones.
+- **Make it yours.** Press **L** on the desk, or run **Tune the Look**, to make the blobs calmer or more organic and to change the sparks.
 
 ![Desk for Claude Code in a VS Code window](https://raw.githubusercontent.com/BoydRotgans/desk-for-claude-code/main/desk-vscode/images/vscode.png)
 
@@ -28,7 +29,7 @@ All your Claude Code threads on one desk: each thread is a soft blob, grouped an
 
 Everything stays on your computer.
 
-- The desk reads the thread files in `~/.claude/projects` and never changes them.
+- The desk reads the thread files in `~/.claude/projects` and never changes them. For threads from the Claude app it also reads the titles the app gave them, and never changes those either.
 - It runs a small server on `127.0.0.1` (port 8124 by default). Only this computer can reach it, and it accepts only requests from itself.
 - Where blobs sit and what is archived is kept in `~/.claude-desk/state.json`.
 - Nothing is sent over the network.
@@ -48,6 +49,7 @@ Each project gets a `.claude-desk.json` in its folder the first time it's on the
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `claudeDesk.port` | `8124` | Port of the local desk server. |
+| `claudeDesk.look` | `{}` | How organic the blobs are and how thick the sparks are. Easiest to set with the Look panel. |
 | `claudeDesk.statusBar` | `true` | Show how many threads need you or are done. |
 | `claudeDesk.recentInEmptyWindow` | `true` | Show recent projects in a window without a project. |
 | `claudeDesk.archiveOnTabClose` | `true` | Archive a thread when you close its Claude tab. |
